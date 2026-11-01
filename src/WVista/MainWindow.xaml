@@ -1,0 +1,308 @@
+<Window x:Class="WVista.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WVista"
+        Title="WVista" Icon="/wvista;component/wvista.ico" Width="1180" Height="780"
+        MinWidth="900" MinHeight="550" WindowStartupLocation="CenterScreen" WindowState="Maximized"
+        UseLayoutRounding="True" PreviewKeyDown="Window_KeyDown" Closing="Window_Closing"
+        Loaded="Window_Loaded" AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
+  <Window.Resources>
+    <Style x:Key="CompactTransportButton" TargetType="Button" BasedOn="{StaticResource TransportButton}">
+      <Setter Property="MinWidth" Value="30"/>
+      <Setter Property="Padding" Value="5"/>
+      <Setter Property="Margin" Value="1"/>
+    </Style>
+    <!-- XVista's segmented Images / Videos switch: the active kind is a raised accent-coloured segment. -->
+    <Style x:Key="KindButton" TargetType="Button">
+      <Setter Property="Padding" Value="12,3"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ControlHover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+              </Trigger>
+              <Trigger Property="Tag" Value="Active">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Surface}"/>
+                <Setter TargetName="Chrome" Property="Effect">
+                  <Setter.Value><DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.25"/></Setter.Value>
+                </Setter>
+                <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- XVista's folder tabs: flat, with an accent top bar and the list surface behind the active tab. -->
+    <Style x:Key="FolderTab" TargetType="RadioButton">
+      <Setter Property="GroupName" Value="FolderTabs"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Chrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,3,0,0" Padding="6,4,6,5" MinHeight="32">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <TextBlock x:Name="Icon" Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ControlHover}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Surface}"/>
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentText}"/>
+                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource AccentText}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ControlHover}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid>
+  <DockPanel x:Name="WindowLayout">
+    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Open file..." InputGestureText="Ctrl+O" Click="OpenFile_Click"/>
+        <MenuItem Header="Open _folder..." InputGestureText="Ctrl+Shift+O" Click="OpenFolder_Click"/>
+        <MenuItem Header="New _window" InputGestureText="Ctrl+N" Click="NewWindow_Click"/>
+        <Separator/>
+        <MenuItem Header="Show in _Explorer" Click="Explorer_Click"/>
+        <MenuItem Header="Register _Open with associations..." Click="Associations_Click"/>
+        <Separator/>
+        <MenuItem Header="E_xit" Click="Exit_Click"/>
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="_Fullscreen" InputGestureText="F11" Click="Fullscreen_Click"/>
+        <MenuItem x:Name="FitMenu" Header="_Fit image" InputGestureText="0" Click="Fit_Click"/>
+        <MenuItem x:Name="ActualSizeMenu" Header="_Actual image size (1:1)" InputGestureText="1" Click="ActualSize_Click"/>
+        <MenuItem Header="File _information" InputGestureText="I" Click="Info_Click"/>
+        <Separator/>
+        <MenuItem Header="_Refresh folder" InputGestureText="F5" Click="Refresh_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Playback">
+        <MenuItem Header="_Play / Pause" InputGestureText="Space" Click="PlayPause_Click"/>
+        <MenuItem Header="_Stop" Click="Stop_Click"/>
+        <MenuItem Header="_Previous file" InputGestureText="Ctrl+Left" Click="Previous_Click"/>
+        <MenuItem Header="_Next file" InputGestureText="Ctrl+Right" Click="Next_Click"/>
+        <Separator/>
+        <MenuItem Header="Next _frame" InputGestureText="." Click="FrameNext_Click"/>
+        <MenuItem Header="Previous f_rame" InputGestureText="," Click="FramePrevious_Click"/>
+        <Separator/>
+        <MenuItem Header="Load _subtitles..." Click="LoadSubtitles_Click"/>
+        <MenuItem x:Name="SubtitlesMenu" Header="Show subtitles" IsCheckable="True" IsChecked="True" Click="SubtitlesVisible_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Options">
+        <MenuItem Header="_Appearance">
+          <MenuItem Header="Follow _system" Tag="System" Click="Theme_Click"/>
+          <MenuItem Header="_Light" Tag="Light" Click="Theme_Click"/>
+          <MenuItem Header="_Dark" Tag="Dark" Click="Theme_Click"/>
+          <Separator/>
+          <MenuItem Header="_Blue" Tag="Blue" Click="Accent_Click"/>
+          <MenuItem Header="_Green" Tag="Green" Click="Accent_Click"/>
+          <MenuItem Header="_Purple" Tag="Purple" Click="Accent_Click"/>
+          <MenuItem Header="_Grey" Tag="Grey" Click="Accent_Click"/>
+        </MenuItem>
+        <MenuItem x:Name="HardwareMenu" Header="_Hardware decoding" IsCheckable="True" Click="Hardware_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Help"><MenuItem Header="_About WVista" Click="About_Click"/></MenuItem>
+    </Menu>
+    <StatusBar x:Name="StatusLine" DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBackground}"
+               Foreground="{DynamicResource Text}" Padding="8,3">
+      <StatusBarItem DockPanel.Dock="Right"><TextBlock Text="{Binding FolderSummary}"/></StatusBarItem>
+      <Separator DockPanel.Dock="Right"/>
+      <StatusBarItem><TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/></StatusBarItem>
+    </StatusBar>
+    <Grid x:Name="MainPanels" Margin="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="FolderColumn" Width="245" MinWidth="170" MaxWidth="480"/>
+        <ColumnDefinition x:Name="DividerColumn" Width="7"/>
+        <ColumnDefinition Width="*" MinWidth="610"/>
+      </Grid.ColumnDefinitions>
+      <Border x:Name="FolderPanel" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1">
+            <StackPanel Margin="9,5">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="&#xE8B7;" Style="{StaticResource IconButton}"
+                        Click="OpenFolder_Click" ToolTip="Open folder" AutomationProperties.Name="Open folder"/>
+                <TextBlock Text="Folders" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock Text="{Binding FolderHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FolderPath}"
+                         FontWeight="SemiBold" Margin="3,3,3,6"/>
+              <Border Background="{DynamicResource GridLine}" CornerRadius="8" Padding="2">
+                <UniformGrid Rows="1" Columns="2">
+                  <Button x:Name="ImagesButton" Content="Images" Click="Images_Click" Style="{StaticResource KindButton}"/>
+                  <Button x:Name="VideosButton" Content="Videos" Click="Videos_Click" Style="{StaticResource KindButton}"/>
+                </UniformGrid>
+              </Border>
+            </StackPanel>
+          </Border>
+          <Border DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0">
+            <UniformGrid Rows="1" Columns="3">
+              <RadioButton x:Name="FolderTab0" Tag="0" Style="{StaticResource FolderTab}" Click="FolderTab_Click"/>
+              <RadioButton x:Name="FolderTab1" Tag="1" Style="{StaticResource FolderTab}" Click="FolderTab_Click"/>
+              <RadioButton x:Name="FolderTab2" Tag="2" Style="{StaticResource FolderTab}" Click="FolderTab_Click"/>
+            </UniformGrid>
+          </Border>
+          <ListBox x:Name="FolderList" ItemsSource="{Binding Entries}" SelectionChanged="Folder_SelectionChanged"
+                   MouseDoubleClick="Folder_DoubleClick" BorderThickness="0" Background="{DynamicResource Surface}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                   VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Folder files">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel ToolTip="{Binding Path}">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets"
+                             Foreground="{DynamicResource AccentText}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+            <ListBox.ContextMenu>
+              <ContextMenu><MenuItem Header="Show in _Explorer" Click="Explorer_Click"/></ContextMenu>
+            </ListBox.ContextMenu>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <GridSplitter x:Name="PanelDivider" Grid.Column="1" Width="5" HorizontalAlignment="Center" Background="Transparent"/>
+      <DockPanel Grid.Column="2">
+        <StackPanel x:Name="ControlsDock" DockPanel.Dock="Bottom" Margin="0,7,0,0">
+          <Border x:Name="ControlsPanel" Background="{DynamicResource HeaderBackground}"
+                  BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" Padding="10,6">
+            <StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="InfoButton" Content="&#xE70E;" Style="{StaticResource IconButton}"
+                        Click="Info_Click" ToolTip="Show file information (I)" AutomationProperties.Name="Toggle file information"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PlaybackState}" Foreground="{DynamicResource Muted}"
+                           Margin="10,0" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding FileHeading}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                           VerticalAlignment="Center" ToolTip="{Binding CurrentPath}"/>
+              </DockPanel>
+              <StackPanel x:Name="InfoLines" Visibility="Collapsed" Margin="3,3,3,9">
+                <TextBlock Text="{Binding InfoFormat}" TextTrimming="CharacterEllipsis" ToolTip="{Binding InfoFormat}"/>
+                <TextBlock Text="{Binding InfoColor}" TextTrimming="CharacterEllipsis" ToolTip="{Binding InfoColor}" Margin="0,4,0,0"/>
+                <TextBlock Text="{Binding InfoAudio}" TextTrimming="CharacterEllipsis" ToolTip="{Binding InfoAudio}" Margin="0,4,0,0"/>
+                <TextBlock Text="{Binding CurrentPath}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentPath}" Margin="0,4,0,0"/>
+                <Expander x:Name="MetadataExpander" Header="EXIF / media metadata" IsExpanded="False"
+                          Expanded="Metadata_Expanded" Margin="0,7,0,0" Foreground="{DynamicResource Text}">
+                  <StackPanel>
+                    <TextBlock x:Name="MetadataStatus" Text="Open a file to read its metadata."
+                               Foreground="{DynamicResource Muted}" Margin="4,4" TextWrapping="Wrap"/>
+                    <DataGrid x:Name="MetadataGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserDeleteRows="False" MaxHeight="180"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeaderWidth="0"
+                              Background="{DynamicResource Surface}" Foreground="{DynamicResource Text}"
+                              RowBackground="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelBorder}"
+                              HorizontalGridLinesBrush="{DynamicResource GridLine}" ClipboardCopyMode="IncludeHeader"
+                              AutomationProperties.Name="EXIF and media metadata">
+                      <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                          <Setter Property="Background" Value="{DynamicResource HeaderBackground}"/>
+                          <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                          <Setter Property="Padding" Value="5"/>
+                        </Style>
+                      </DataGrid.ColumnHeaderStyle>
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="Field" Binding="{Binding Name}" Width="190"/>
+                        <DataGridTemplateColumn Header="Value" Width="*">
+                          <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                              <TextBox Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                       MaxHeight="100" VerticalScrollBarVisibility="Auto" BorderThickness="0"
+                                       Background="Transparent" Foreground="{DynamicResource Text}" Padding="4"/>
+                            </DataTemplate>
+                          </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" x:Name="TimeDisplay" Text="0:00 / 0:00" Width="145" TextAlignment="Right"
+                           VerticalAlignment="Center" FontFamily="Consolas" Margin="10,0,0,0"/>
+                <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" IsEnabled="False"
+                        ValueChanged="Position_Changed"
+                        PreviewMouseLeftButtonDown="Position_Down" PreviewMouseLeftButtonUp="Position_Up"
+                        PreviewMouseMove="Position_Move"
+                        LostMouseCapture="Position_LostCapture" AutomationProperties.Name="Playback position"/>
+              </DockPanel>
+              <Grid x:Name="TransportLayout" SizeChanged="Transport_SizeChanged">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <StackPanel x:Name="TransportButtons" Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button Content="&#xE892;" Style="{StaticResource CompactTransportButton}" Click="Previous_Click"
+                        ToolTip="Previous file" AutomationProperties.Name="Previous file"/>
+                <Button Content="&#xEB9E;" Style="{StaticResource CompactTransportButton}" Click="Back_Click"
+                        ToolTip="Back five seconds" AutomationProperties.Name="Rewind"/>
+                <Button Content="&#xE71A;" Style="{StaticResource CompactTransportButton}" Click="Stop_Click"
+                        ToolTip="Stop" AutomationProperties.Name="Stop"/>
+                <Button x:Name="PlayButton" Content="&#xE768;" Style="{StaticResource CompactTransportButton}" Click="PlayPause_Click"
+                        ToolTip="Play / pause video or image slideshow" AutomationProperties.Name="Play or pause"/>
+                <Button Content="&#xEB9D;" Style="{StaticResource CompactTransportButton}" Click="Forward_Click"
+                        ToolTip="Forward five seconds" AutomationProperties.Name="Fast forward"/>
+                <Button Content="&#xE893;" Style="{StaticResource CompactTransportButton}" Click="Next_Click"
+                        ToolTip="Next file" AutomationProperties.Name="Next file"/>
+                <Button x:Name="ActualSizeButton" Content="1:1" Click="ActualSize_Click" Padding="7,3" ToolTip="Images only: one image pixel per screen pixel (1)"/>
+                <Button x:Name="FitButton" Content="Fit" Click="Fit_Click" Padding="7,3" ToolTip="Images only: fit the entire image in the view (0)"/>
+                <Button x:Name="SubtitlesButton" Content="CC" Click="SubtitlesToggle_Click" Padding="6,3"
+                        IsEnabled="False" ToolTip="No subtitles available" AutomationProperties.Name="Toggle subtitles"/>
+                <Button x:Name="SubtitleTracksButton" Content="&#xE70D;" Style="{StaticResource CompactTransportButton}"
+                        Click="SubtitleTracks_Click" IsEnabled="False" ToolTip="Select subtitle track"
+                        AutomationProperties.Name="Select subtitle track"/>
+              </StackPanel>
+              <StackPanel x:Name="PlaybackOptions" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="MuteButton" Content="&#xE767;" Style="{StaticResource CompactTransportButton}"
+                        Click="Mute_Click" ToolTip="Mute / restore volume" AutomationProperties.Name="Mute"/>
+                <Slider x:Name="VolumeSlider" Width="120" Minimum="0" Maximum="100"
+                        SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                        AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0" PreviewMouseWheel="Volume_Wheel" IsMoveToPointEnabled="True"
+                        ValueChanged="Volume_Changed" ToolTip="Volume" AutomationProperties.Name="Volume"/>
+                <TextBlock x:Name="VolumePercent" Width="38" TextAlignment="Right"
+                           VerticalAlignment="Center" Text="{Binding ElementName=VolumeSlider, Path=Value, StringFormat={}{0:0}%}"/>
+                <ComboBox x:Name="ModeBox" Width="125" Margin="6,0" SelectionChanged="Mode_Changed"
+                          ToolTip="Folder playback order" AutomationProperties.Name="Playback mode"/>
+                <Button Content="&#xE740;" Style="{StaticResource CompactTransportButton}"
+                        Click="Fullscreen_Click" ToolTip="Fullscreen (F11); Esc returns to the main window" AutomationProperties.Name="Fullscreen"/>
+              </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <Border x:Name="ViewPanel" Background="{DynamicResource WindowBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
+                SizeChanged="View_SizeChanged">
+          <Grid x:Name="Viewport" ClipToBounds="True">
+            <TextBlock x:Name="ViewMessage" Text="Open an image, video or folder.&#x0a;Drop a file here, or press Ctrl+O."
+                       Foreground="{DynamicResource Muted}" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" Margin="30"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <ScrollViewer x:Name="ImageScroll" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Disabled" PreviewMouseLeftButtonUp="Image_Click">
+              <Image x:Name="Photo" Stretch="Uniform" SnapsToDevicePixels="True"
+                     RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Image view"/>
+            </ScrollViewer>
+            <local:VideoHost x:Name="Video" Visibility="Collapsed" AutomationProperties.Name="Video view"/>
+          </Grid>
+        </Border>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+    <Popup x:Name="FullscreenControls" PlacementTarget="{Binding ElementName=ViewPanel}" Placement="Bottom"
+           StaysOpen="True" AllowsTransparency="True"/>
+  </Grid>
+</Window>

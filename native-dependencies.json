@@ -1,0 +1,18 @@
+{
+  "mpv": {
+    "version": "0.41.0-dev-6a262d11f6",
+    "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-10-18-6a262d11f6/mpv-dev-lgpl-x86_64-20261018-git-6a262d11f6.7z",
+    "sha256": "2e49f64f8a0c58c0a5cbc3c1bc8e4f4b057c2a42ae10b0cc4e84f65c1b442f89",
+    "buildSource": "https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477",
+    "buildLog": "https://github.com/zhongfly/mpv-winbuild/actions/runs/39138561860",
+    "source": "https://github.com/mpv-player/mpv/tree/6a262d11f63733d37e3ee6d5fafcb1be1ef83952",
+    "ffmpegSource": "https://github.com/FFmpeg/FFmpeg/tree/ffb15c94c",
+    "license": "LGPL-2.1-or-later mpv; statically linked FFmpeg is LGPL-3.0-or-later"
+  },
+  "vulkanLoader": {
+    "version": "1.4.363.0",
+    "url": "https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip",
+    "sha256": "a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a",
+    "source": "https://github.com/KhronosGroup/Vulkan-Loader/tree/v1.4.363"
+  }
+}

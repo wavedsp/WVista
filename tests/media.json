@@ -1,0 +1,32 @@
+[
+  {
+    "name": "basic.heic",
+    "url": "https://heic.fyi/samples/basic-8bit-srgb.heic",
+    "sha256": "3fe7d32e5568f8bfd6b5d3290e61ac9b964d08464d388fa064f69cddddfee82c",
+    "license": "CC0 synthetic test image"
+  },
+  {
+    "name": "display-p3.heic",
+    "url": "https://heic.fyi/samples/display-p3-10bit.heic",
+    "sha256": "ad1a2e753f04071074c2c7cac8ac0b28d1c31b4dcc40ab3cb8894aad47b7e3a1",
+    "license": "CC0 synthetic test image"
+  },
+  {
+    "name": "hdr-pq.heic",
+    "url": "https://heic.fyi/samples/hdr-pq-10bit-bt2020.heic",
+    "sha256": "eb3a889d4833996f087951b4f680546ea51e8af71dedf2f078a71224408e6154",
+    "license": "CC0 synthetic test image"
+  },
+  {
+    "name": "grid-12mp.heic",
+    "url": "https://heic.fyi/samples/grid-12mp-512px-tiles.heic",
+    "sha256": "ed14b6e639fc61ce19b933163579ea23f226aa2f0a78cb757753628bcee0e55e",
+    "license": "CC0 synthetic test image"
+  },
+  {
+    "name": "apple-gainmap.heic",
+    "url": "https://raw.githubusercontent.com/chemharuka/toGainMapHDR/main/sample/DJI_1_0226_D.heic",
+    "sha256": "b486c86b1ba3878968db1336472bc9fd82a10e1bea7d6b48c48f7bf9b7f16128",
+    "license": "External reference from chemharuka/toGainMapHDR; local testing only, not packaged"
+  }
+]
