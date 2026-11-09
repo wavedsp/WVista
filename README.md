@@ -324,7 +324,7 @@ Keep this repository beside `winsap` and `wplayer` under
 not a combined repository. WVista builds independently of the audio apps.
 
 Commit source, projects, tests, SVG/ICO artwork, build/installer scripts,
-`get-dependencies.ps1`, `native-dependencies.json`, `LICENSE` and the `licenses`
+`get-dependencies.ps1`, `download-helper.ps1`, `native-dependencies.json`, `LICENSE` and the `licenses`
 directory. The checked-in `.gitignore` excludes all `bin`/`obj` output,
 `artifacts` (download caches, media fixtures, previews and installers), `native`
 (restored third-party binaries), `out` (CMake build), `.vs` and `*.user` settings.

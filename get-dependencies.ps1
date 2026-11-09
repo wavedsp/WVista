@@ -4,11 +4,10 @@ $ProgressPreference = 'SilentlyContinue'
 $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-dependencies.json') -Raw | ConvertFrom-Json
 $native = Join-Path $PSScriptRoot 'native'
 $cache = Join-Path $PSScriptRoot 'artifacts\downloads'
+. (Join-Path $PSScriptRoot 'download-helper.ps1')
 $archive = Join-Path $cache "libmpv-$($lock.mpv.version)-lgpl.7z"
 [IO.Directory]::CreateDirectory($cache) | Out-Null
-if (-not (Test-Path -LiteralPath $archive)) {
-    Invoke-WebRequest $lock.mpv.url -OutFile $archive -TimeoutSec 180
-}
+Get-Download $lock.mpv.url $archive
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $lock.mpv.sha256) {
     throw "libmpv archive hash mismatch. Remove the corrupt download and retry: $archive"
 }
@@ -21,9 +20,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $native 'libmpv-2.dll'))) {
     throw 'The libmpv archive did not contain libmpv-2.dll.'
 }
 $vulkan = Join-Path $cache "VulkanRT-X64-$($lock.vulkanLoader.version)-Components.zip"
-if (-not (Test-Path -LiteralPath $vulkan)) {
-    Invoke-WebRequest $lock.vulkanLoader.url -OutFile $vulkan -TimeoutSec 180
-}
+Get-Download $lock.vulkanLoader.url $vulkan
 if ((Get-FileHash -LiteralPath $vulkan -Algorithm SHA256).Hash -ne $lock.vulkanLoader.sha256) {
     throw "Vulkan runtime archive hash mismatch: $vulkan"
 }
@@ -37,16 +34,12 @@ try {
 finally { $zip.Dispose() }
 $magick = Join-Path $native 'imagemagick'
 $magickSetup = Join-Path $cache "ImageMagick-$($lock.imageMagick.version)-Q16-HDRI-x64-dll.exe"
-if (-not (Test-Path -LiteralPath $magickSetup)) {
-    Invoke-WebRequest $lock.imageMagick.url -OutFile $magickSetup -TimeoutSec 300
-}
+Get-Download $lock.imageMagick.url $magickSetup 300
 if ((Get-FileHash -LiteralPath $magickSetup -Algorithm SHA256).Hash -ne $lock.imageMagick.sha256) {
     throw "ImageMagick setup hash mismatch: $magickSetup"
 }
 $innoArchive = Join-Path $cache "innoextract-$($lock.innoextract.version)-windows.zip"
-if (-not (Test-Path -LiteralPath $innoArchive)) {
-    Invoke-WebRequest $lock.innoextract.url -OutFile $innoArchive -TimeoutSec 180
-}
+Get-Download $lock.innoextract.url $innoArchive
 if ((Get-FileHash -LiteralPath $innoArchive -Algorithm SHA256).Hash -ne $lock.innoextract.sha256) {
     throw "innoextract archive hash mismatch: $innoArchive"
 }

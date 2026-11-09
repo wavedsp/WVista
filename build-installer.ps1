@@ -26,9 +26,8 @@ if (-not $CompilerPath) {
         if (-not (Test-Path -LiteralPath $CompilerPath)) {
             [IO.Directory]::CreateDirectory($tools) | Out-Null
             $archive = Join-Path $tools 'nsis-3.13.zip'
-            if (-not (Test-Path -LiteralPath $archive)) {
-                Invoke-WebRequest 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip' -OutFile $archive -TimeoutSec 180
-            }
+            . (Join-Path $PSScriptRoot 'download-helper.ps1')
+            Get-Download 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip' $archive
             if ((Get-FileHash $archive).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') { throw 'NSIS compiler archive hash mismatch.' }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [IO.Compression.ZipFile]::ExtractToDirectory($archive, (Join-Path $tools 'compiler'))
