@@ -21,7 +21,7 @@ SetCompressor /SOLID lzma
 Name "${PRODUCT_NAME}"
 OutFile "${OUTPUT_FILE}"
 InstallDir "$PROGRAMFILES64\wavedsp"
-BrandingText "WVista image and video viewer"
+BrandingText "WVista, WinIPV and WinVMP"
 !define MUI_ICON "${PAYLOAD}\WVista\wvista.ico"
 !define MUI_UNICON "${PAYLOAD}\WVista\wvista.ico"
 VIProductVersion "${VERSION}.0"
@@ -38,11 +38,9 @@ Var CustomDirectory
 Var AllUsersRadio
 Var CurrentUserRadio
 Var Elevated
-Var SkipRuntime
-Var RuntimeFound
 !define MUI_ABORTWARNING
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "WVista source uses MIT. Bundled codecs and image libraries retain their separate licenses in WVista\licenses and third-party notices. The shared .NET Desktop Runtime is installed under its own Microsoft license."
-!define MUI_FINISHPAGE_TEXT "WVista is installed. Media decoders are included, and WVista uses the shared .NET ${RUNTIME_LABEL} Desktop Runtime, which setup installs for all users when it is missing.$\r$\n$\r$\nWaveDSP Audio applications, settings and media files are not changed.$\r$\n$\r$\nUse File > Register Open with associations in WVista to opt in to file associations; default apps are never forced."
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "WVista source uses MIT. Bundled codecs and image libraries retain their separate licenses in WVista\licenses and third-party notices."
+!define MUI_FINISHPAGE_TEXT "WVista (images and videos), WinIPV (Image and Photo Viewer) and WinVMP (Movie and Video Player) are installed. Media decoders are included; they are native applications and need no separate runtime.$\r$\n$\r$\nWaveDSP Audio applications, settings and media files are not changed.$\r$\n$\r$\nUse File > Register Open with associations in each application to opt in to file associations; default apps are never forced."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${PAYLOAD}\WVista\LICENSE"
 Page custom ScopePage ScopeLeave
@@ -87,12 +85,6 @@ Function .onInit
     StrCpy $Scope "AllUsers"
     StrCpy $ForcedScope "1"
   ${EndIf}
-  StrCpy $SkipRuntime "0"
-  ClearErrors
-  ${GetOptions} $0 "/NORUNTIME" $1
-  ${IfNot} ${Errors}
-    StrCpy $SkipRuntime "1"
-  ${EndIf}
   Call SetScope
   ${If} $ForcedScope == "1"
     Call EnsureElevation
@@ -121,10 +113,10 @@ Function ScopePage
   ${If} $ForcedScope == "1"
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "Installation scope" "Choose who can use WVista."
+  !insertmacro MUI_HEADER_TEXT "Installation scope" "Choose who can use WVista, WinIPV and WinVMP."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 36u "WVista is installed in the WVista subfolder. WaveDSP Audio can share the wavedsp folder. Media decoders are included; the .NET ${RUNTIME_LABEL} Desktop Runtime is installed for all users only if it is missing."
+  ${NSD_CreateLabel} 0 0 100% 36u "WVista, WinIPV and WinVMP are installed together in the WVista subfolder. WaveDSP Audio can share the wavedsp folder. Media decoders are included; no separate runtime is needed."
   Pop $0
   ${NSD_CreateRadioButton} 0 48u 100% 22u "All users - $PROGRAMFILES64\wavedsp"
   Pop $AllUsersRadio
@@ -154,9 +146,6 @@ Function EnsureElevation
   ${AndIf} $Elevated != "Admin"
     IfSilent silent_elevation
     StrCpy $0 "/ALLUSERS"
-    ${If} $SkipRuntime == "1"
-      StrCpy $0 "$0 /NORUNTIME"
-    ${EndIf}
     ${If} $CustomDirectory == "1"
       StrCpy $0 "$0 /D=$INSTDIR"
     ${EndIf}
@@ -186,72 +175,97 @@ Function .onVerifyInstDir
   ${EndIf}
 FunctionEnd
 
-; The .NET host locates the shared runtime through the 32-bit registry view, then falls back to Program Files.
-Function FindDesktopRuntime
-  StrCpy $RuntimeFound "0"
-  SetRegView 32
-  ReadRegStr $5 HKLM "SOFTWARE\dotnet\Setup\InstalledVersions\x64" "InstallLocation"
-  SetRegView 64
-  ${If} $5 == ""
-    StrCpy $5 "$PROGRAMFILES64\dotnet"
-  ${EndIf}
-  StrCpy $6 $5 1 -1
-  ${If} $6 == "\"
-    StrCpy $5 $5 -1
-  ${EndIf}
-  ClearErrors
-  FindFirst $6 $7 "$5\shared\Microsoft.WindowsDesktop.App\${RUNTIME_LABEL}.*"
-  ${DoWhile} $7 != ""
-    ${If} ${FileExists} "$5\shared\Microsoft.WindowsDesktop.App\$7\PresentationFramework.dll"
-    ${AndIf} ${FileExists} "$5\shared\Microsoft.NETCore.App\$7\coreclr.dll"
-      StrCpy $RuntimeFound "1"
-      ${Break}
+; WVista 1.x was a .NET application. Its framework-dependent files are not
+; part of the 2.x file list, so neither the new setup nor the new uninstaller
+; would ever remove them; an upgrade deletes them here instead.
+!macro RemoveLegacyFile NAME
+  ${If} ${FileExists} "$INSTDIR\WVista\${NAME}"
+    ClearErrors
+    Delete "$INSTDIR\WVista\${NAME}"
+    ${If} ${Errors}
+      DetailPrint "Could not remove the WVista 1.x file $INSTDIR\WVista\${NAME}"
     ${EndIf}
-    FindNext $6 $7
-  ${Loop}
-  FindClose $6
+  ${EndIf}
+!macroend
+
+Function RemoveLegacyFiles
+  !insertmacro RemoveLegacyFile "wvista.dll"
+  !insertmacro RemoveLegacyFile "wvista.deps.json"
+  !insertmacro RemoveLegacyFile "wvista.runtimeconfig.json"
+  !insertmacro RemoveLegacyFile "Magick.NET-Q16-HDRI-x64.dll"
+  !insertmacro RemoveLegacyFile "Magick.NET.Core.dll"
+  !insertmacro RemoveLegacyFile "Magick.Native-Q16-HDRI-x64.dll"
+  !insertmacro RemoveLegacyFile "licenses\Magick.NET-COPYRIGHT.txt"
+  !insertmacro RemoveLegacyFile "licenses\Magick.NET-NOTICE.txt"
   ClearErrors
 FunctionEnd
 
-Function EnsureDesktopRuntime
-  Call FindDesktopRuntime
-  ${If} $RuntimeFound == "1"
-    DetailPrint "Using the installed .NET ${RUNTIME_LABEL} Desktop Runtime in $5."
-    Return
+; Gives a shortcut the AppUserModelID its application sets at start-up, so
+; the three applications (one folder, one icon) pin and group separately.
+; Stack: shortcut path, then the ID. Failures only cost taskbar grouping.
+Function SetShortcutAppId
+  Exch $0
+  Exch
+  Exch $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  System::Call 'ole32::CoCreateInstance(g "{00021401-0000-0000-C000-000000000046}", p 0, i 1, g "{000214F9-0000-0000-C000-000000000046}", *p .r2) i .r7'
+  ${If} $7 = 0
+    System::Call '$2->0(g "{0000010b-0000-0000-C000-000000000046}", *p .r3) i .r7'
+    ${If} $7 = 0
+      System::Call '$3->5(w r0, i 2) i .r7'
+      ${If} $7 = 0
+        System::Call '$2->0(g "{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}", *p .r4) i .r7'
+        ${If} $7 = 0
+          ; PROPERTYKEY PKEY_AppUserModel_ID and a VT_LPWSTR (31) PROPVARIANT.
+          System::Call '*(g "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", i 5) p .r5'
+          System::Call '*(&w260 r1) p .r6'
+          System::Call '*(&i2 31, &i2 0, &i2 0, &i2 0, p r6, p 0) p .r1'
+          System::Call '$4->6(p r5, p r1) i .r7'
+          ${If} $7 = 0
+            System::Call '$4->7() i .r7'
+          ${EndIf}
+          ${If} $7 = 0
+            System::Call '$3->6(p 0, i 1) i .r7'
+          ${EndIf}
+          ${If} $7 <> 0
+            DetailPrint "Taskbar identity not set on $0"
+          ${EndIf}
+          System::Free $1
+          System::Free $6
+          System::Free $5
+          System::Call '$4->2()'
+        ${EndIf}
+      ${EndIf}
+      System::Call '$3->2()'
+    ${EndIf}
+    System::Call '$2->2()'
   ${EndIf}
-  ${If} $SkipRuntime == "1"
-    DetailPrint "The .NET ${RUNTIME_LABEL} Desktop Runtime is not installed machine-wide; skipped by /NORUNTIME."
-    Return
-  ${EndIf}
-  DetailPrint "Installing the .NET ${RUNTIME_VERSION} Desktop Runtime for all users..."
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR"
-  File "/oname=$PLUGINSDIR\windowsdesktop-runtime-win-x64.exe" "${PAYLOAD}\windowsdesktop-runtime-win-x64.exe"
-  StrCpy $0 ""
-  ClearErrors
-  ${If} $Elevated == "Admin"
-    ExecWait '"$PLUGINSDIR\windowsdesktop-runtime-win-x64.exe" /install /quiet /norestart' $0
-  ${Else}
-    ExecShellWait "runas" "$PLUGINSDIR\windowsdesktop-runtime-win-x64.exe" "/install /quiet /norestart"
-  ${EndIf}
-  ClearErrors
-  Delete "$PLUGINSDIR\windowsdesktop-runtime-win-x64.exe"
-  ${If} $0 == "3010"
-    SetRebootFlag true
-  ${EndIf}
-  Call FindDesktopRuntime
-  ${If} $RuntimeFound != "1"
-    MessageBox MB_OK|MB_ICONSTOP "The .NET ${RUNTIME_LABEL} Desktop Runtime (x64) could not be installed. Install it from https://dotnet.microsoft.com/download/dotnet/${RUNTIME_LABEL} and run setup again." /SD IDOK
-    SetErrorLevel 1603
-    Abort
-  ${EndIf}
-  DetailPrint "Installed the .NET ${RUNTIME_LABEL} Desktop Runtime in $5."
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
+
+!macro AppShortcut LINK EXE APPID ICON
+  CreateShortcut "${LINK}" "$INSTDIR\WVista\${EXE}" "" "$INSTDIR\WVista\${ICON}" 0
+  Push "${APPID}"
+  Push "${LINK}"
+  Call SetShortcutAppId
+!macroend
 
 Section "WVista" MainSection
   Call .onVerifyInstDir
   !include "${PAYLOAD}\check-files.nsh"
-  Call EnsureDesktopRuntime
+  Call RemoveLegacyFiles
   ClearErrors
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall-Vista.exe"
@@ -259,20 +273,25 @@ Section "WVista" MainSection
   WriteINIStr "$INSTDIR\install-vista.ini" "WVista" "Scope" "$Scope"
   !include "${PAYLOAD}\install-files.nsh"
   ${If} ${Errors}
-    MessageBox MB_OK|MB_ICONSTOP "Some files could not be installed. Close WVista and retry." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Some files could not be installed. Close WVista, WinIPV and WinVMP and retry." /SD IDOK
     SetErrorLevel 1603
     Abort
   ${EndIf}
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
   SetOutPath "$INSTDIR\WVista"
-  CreateShortcut "$DESKTOP\${SHORTCUT_PREFIX} - WVista.lnk" "$INSTDIR\WVista\wvista.exe" "" "$INSTDIR\WVista\wvista.ico" 0
+  !insertmacro AppShortcut "$DESKTOP\${SHORTCUT_PREFIX} - WinIPV.lnk" "winipv.exe" "WaveDSP.WinIPV" "wvista.ico"
+  !insertmacro AppShortcut "$DESKTOP\${SHORTCUT_PREFIX} - WinVMP.lnk" "winvmp.exe" "WaveDSP.WinVMP" "winvmp.ico"
+  ; WVista keeps only its Start menu shortcut; earlier versions also put it on the desktop.
+  Delete "$DESKTOP\${SHORTCUT_PREFIX} - WVista.lnk"
   !if "${SHORTCUT_PREFIX}" != "${PRODUCT_NAME}"
     Delete "$DESKTOP\${PRODUCT_NAME} - WVista.lnk"
-    ClearErrors
   !endif
-  CreateShortcut "$SMPROGRAMS\${PRODUCT_NAME}\WVista.lnk" "$INSTDIR\WVista\wvista.exe" "" "$INSTDIR\WVista\wvista.ico" 0
+  ClearErrors
+  !insertmacro AppShortcut "$SMPROGRAMS\${PRODUCT_NAME}\WVista.lnk" "wvista.exe" "WaveDSP.WVista" "wvista.ico"
+  !insertmacro AppShortcut "$SMPROGRAMS\${PRODUCT_NAME}\WinIPV.lnk" "winipv.exe" "WaveDSP.WinIPV" "wvista.ico"
+  !insertmacro AppShortcut "$SMPROGRAMS\${PRODUCT_NAME}\WinVMP.lnk" "winvmp.exe" "WaveDSP.WinVMP" "winvmp.ico"
   CreateShortcut "$SMPROGRAMS\${PRODUCT_NAME}\Uninstall Vista.lnk" "$INSTDIR\Uninstall-Vista.exe"
-  WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayName" "WaveDsp WVista"
+  WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayName" "WaveDSP WVista (WinIPV and WinVMP)"
   WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr SHCTX "${UNINSTALL_KEY}" "Publisher" "Tian Wang"
   WriteRegStr SHCTX "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
@@ -328,20 +347,22 @@ Section "Uninstall"
   !include "${PAYLOAD}\uninstall-files.nsh"
   ReadRegStr $0 SHCTX "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $0 == "$INSTDIR"
+    Delete "$DESKTOP\${SHORTCUT_PREFIX} - WinIPV.lnk"
+    Delete "$DESKTOP\${SHORTCUT_PREFIX} - WinVMP.lnk"
     Delete "$DESKTOP\${SHORTCUT_PREFIX} - WVista.lnk"
     Delete "$DESKTOP\${PRODUCT_NAME} - WVista.lnk"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}\WVista.lnk"
+    Delete "$SMPROGRAMS\${PRODUCT_NAME}\WinIPV.lnk"
+    Delete "$SMPROGRAMS\${PRODUCT_NAME}\WinVMP.lnk"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}\Uninstall Vista.lnk"
     RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
     ClearErrors
     DeleteRegKey SHCTX "${UNINSTALL_KEY}"
   ${EndIf}
-  ReadRegStr $0 HKCU "Software\Classes\Applications\wvista.exe\shell\open\command" ""
-  ${If} $0 == '"$INSTDIR\WVista\wvista.exe" "%1"'
-    !include "${PAYLOAD}\unregister-files.nsh"
-    DeleteRegKey HKCU "Software\Classes\Applications\wvista.exe"
-    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
-  ${EndIf}
+  ; Each application's Open with registration is removed only when it
+  ; points into this installation (generated by build-installer.ps1).
+  !include "${PAYLOAD}\unregister-files.nsh"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   Delete "$INSTDIR\install-vista.ini"
   Delete "$INSTDIR\Uninstall-Vista.exe"
   RMDir "$INSTDIR"

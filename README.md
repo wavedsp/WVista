@@ -1,6 +1,6 @@
 # WVista
 
-WaveDSP's folder-focused Windows image and video viewer. Version 1.0.0.
+WaveDSP's folder-focused image viewer and video player for Windows. Version 2.0.0.
 The application's own source is MIT-licensed. Native media components have
 separate licenses.
 
@@ -8,10 +8,10 @@ separate licenses.
 
 Run `bin\wvista.exe` on x64 Windows 10/11. Keep the entire `bin` directory
 together; it is an application directory, not a single-file EXE.
-WVista is framework-dependent and uses the shared, machine-wide x64 .NET 10
-Desktop Runtime; the installer adds it only when no .NET 10 Desktop Runtime is
-installed. No VLC, FFmpeg executable, codec pack
-or Visual C++ runtime is required. Internet access is not used during viewing.
+WVista 2.x is a native C++/Win32 application: it needs no .NET runtime, and it
+opens its window and first image in well under 100 ms. No VLC, FFmpeg
+executable, codec pack or separately installed Visual C++ runtime is required.
+Internet access is not used during viewing.
 
 Launching without an argument returns to the active folder tab of the last media
 kind and its remembered file. Restored videos
@@ -43,8 +43,11 @@ refreshing an existing selection keeps that picture rather than decoding the
 first file before it.
 
 Main-window playback controls are always visible. The top-right caret folds
-the file information. F11 toggles fullscreen. Click the image/video in fullscreen
-to show/hide the control overlay. Drag/drop one file or folder to open it.
+the file information. F11 toggles fullscreen. Click a video to pause/resume it;
+double-click toggles fullscreen and leaves the pause state unchanged. In
+fullscreen, clicking a video to pause it shows the control overlay and clicking
+to resume hides it; click an image in fullscreen to show/hide the control
+overlay. Drag/drop one file or folder to open it.
 Click or drag the position bar to seek; release returns focus to Play without
 a rectangular slider focus outline. Right-click a video to pause/resume.
 
@@ -106,10 +109,40 @@ choose WVista, optionally as the default.
 All user configuration is stored under `%USERPROFILE%\.wvista`, currently in
 the atomically saved `settings.json`: appearance, playback options, panel layout
 and last-view state, including folder tabs and per-folder file memory (same
-fields as XVista's `settings.json`; older settings make the last folder the first tab). No user configuration files are written beside the app.
+fields as XVista's `settings.json`; older settings make the last folder the first tab), plus the detected supported formats. No user configuration files are written beside the app.
 Instances have independent media state; the last instance closed wins shared
 preferences/last-view settings. `--settings-dir "directory"` isolates settings,
 including for automated tests.
+
+## WinIPV and WinVMP
+
+The same source also builds two single-purpose applications, published and
+installed beside `wvista.exe` and sharing its DLLs and licenses:
+
+- **WinIPV** (`winipv.exe`), *Image and Photo Viewer for Windows*: WVista in
+  image mode only.
+- **WinVMP** (`winvmp.exe`), *Movie and Video Player for Windows*: WVista in
+  video mode only.
+
+They have no Images / Videos switch and only one set of three folder tabs
+(WinIPV defaults to Pictures, WinVMP to Videos, with the same fallback rules).
+The browser lists only their media kind, the Open dialog filters only that kind,
+and controls and menu items that apply only to the other kind are hidden
+(WinIPV has no playback position, volume, track or subtitle controls; WinVMP has
+no Fit / Actual size). A file of the other kind given on the command line or
+by drag and drop is refused with a message naming the application to use
+instead; at start-up its folder still opens in the application's own kind.
+WinIPV never loads libmpv or the Vulkan loader, and WinVMP never loads
+ImageMagick.
+
+Each keeps the same `settings.json` format in its own folder,
+`%USERPROFILE%\.winipv` and `%USERPROFILE%\.winvmp`, so the three applications
+never share or overwrite state. **File > Register Open with associations**
+registers only the application's own extensions, with separate ProgIDs
+(`WaveDSP.WinIPV.Image`, `WaveDSP.WinVMP.Video`, `WaveDSP.WVista.Image/.Video`)
+and Default Apps capabilities, so Windows lists all three independently. Each
+also has its own taskbar identity (AppUserModelID) and single-instance-safe
+settings lock. WinIPV and WinVMP currently use the WVista icon.
 
 **Help > About WVista** uses the same themed dialog layout as WPlayer, with a
 large flower-ring app icon, application version and media/license information.
@@ -126,7 +159,7 @@ Hardware decoding/performance on physical GPUs has not been validated on this
 development machine.
 
 Ordinary JPEG, 8-bit PNG and BMP images use Windows Imaging Component with
-decoder-sized previews. Other images use Magick.NET Q16 HDRI with built-in
+decoder-sized previews. Other images use ImageMagick 7 Q16 HDRI with built-in
 HEIC/libheif, AVIF, JPEG, PNG, BMP, WebP, TIFF, GIF, JPEG XL, Radiance HDR and
 OpenEXR decoders. Format selection checks file contents, so a PNG named `.jpg`
 still opens correctly. High-bit-depth/HDR and EXIF-bearing PNGs retain the
@@ -134,6 +167,24 @@ bundled decoder path. Images are
 auto-oriented; embedded SDR ICC profiles are converted to sRGB. GIF and
 multi-page TIFF currently show only their first frame/page.
 
+### Supported formats
+
+On first run, and again after an upgrade, each application checks which extra
+formats this machine's decoders open and saves the result as
+`FormatCapabilities` in its `settings.json`. It takes well under a second and
+does not load ImageMagick, or keep libmpv loaded. The built-in list is always
+accepted. Only these candidates can be added:
+
+- Images: `.jfif` (when WIC or the bundled JPEG coder is present) and `.psd`
+  (when the bundled PSD coder is present; the merged image is shown).
+- Videos: `.flv`, `.f4v`, `.ogv`, `.3gp`, `.3g2`, `.asf`, `.vob` and `.mxf`, each
+  when the bundled FFmpeg has its demuxer.
+
+Camera raw, JPEG XR, ICO, TGA and DDS are not offered: the image path cannot
+show them reliably. The result controls the folder browser, the Open dialog,
+drag and drop and the command line. Use **Options > Detect Supported Formats**
+to check again and see the list, then F5 to refresh the folder. Open with
+registration and the installer keep the built-in list.
 **Output is always SDR sRGB; HDR-monitor output is a later phase.**
 PQ/HLG video is tone-mapped by libmpv using BT.2390 with a 100-nit target.
 PQ/HLG HEIC/AVIF images and linear-light EXR/Radiance images use the application's
@@ -155,7 +206,9 @@ backward navigation can reuse recently viewed images still in the bounded cache.
 Image navigation keeps a useful prefetch alive instead of canceling it and decoding
 the same file again; cached views do not wait behind a background decode.
 The preceding image remains visible until its replacement is ready. Image-only
-sessions do not load libmpv. ImageMagick's pixel cache is capped at 512 MiB with
+sessions do not load libmpv, and ImageMagick (the `bin\imagemagick` folder) is
+loaded only when the first file that needs it is opened, so JPEG/PNG/BMP
+sessions never load it. ImageMagick's pixel cache is capped at 512 MiB with
 disk spill disabled. Very large files can exceed this budget and fail explicitly;
 100+ megapixels and actual-size display above 24 megapixels are not supported.
 Native image decoding cannot be interrupted mid-call; cancellation prevents a
@@ -172,9 +225,24 @@ same lit green, light-orange, red and blue ring as WPlayer. Coral-red, blue and 
 petals have coordinated gradient lighting. Its editable source is
 `src\WVista\wvista.svg`; run
 `powershell.exe -STA -NoProfile -File .\tools\generate-icon.ps1` to regenerate
-the 16-256 pixel icon and `artifacts\wvista-icon-256.png` preview.
+the 16-256 pixel icon and `artifacts\wvista-icon-256.png` preview, then copy
+`src\WVista\wvista.ico` to `src\Win32\wvista.ico`.
 
-Use the .NET 10 SDK and 7-Zip (`7z.exe` on PATH):
+WinIPV uses the same icon. WinVMP has its own: the same ring with an Ayu orange
+(`#FF8F40`, the WinMDV M) filmstrip and play button instead of the flowers. Its source is
+`src\Win32\winvmp.svg`; regenerate it with
+`powershell.exe -STA -NoProfile -File .\tools\generate-icon.ps1 -Source src\Win32\winvmp.svg -Target src\Win32\winvmp.ico`.
+The generator renders through WPF, which produces blank frames when the Windows
+session is disconnected or has no active display; run it from an interactive desktop.
+
+The 2.x application is the native C++20 source in `src\Win32` with native unit
+tests in `tests\Native`. The WPF/.NET 1.x source remains under `src\WVista` and
+`tests\WVista.Tests` for reference only; `build.ps1` no longer builds it.
+
+Use Visual Studio 2022 (or Build Tools) with the **Desktop development with
+C++** workload, including its CMake component, and 7-Zip (`7z.exe` on PATH).
+`build.ps1` locates MSVC and CMake through `vswhere` and builds a static-CRT
+Release x64 binary into `out` with warnings treated as errors:
 
 ```powershell
 Set-Location C:\projects\wavedsp\wvista
@@ -183,72 +251,70 @@ Set-Location C:\projects\wavedsp\wvista
 .\build-installer.ps1 -SkipBuild
 ```
 
-`-Publish` creates the framework-dependent `bin\wvista.exe` directory.
-Publishing precompiles WVista and its packages with ReadyToRun
-(`PublishReadyToRun`). WPF does not support Native AOT, and the shared .NET
-and WPF framework assemblies are already ReadyToRun images. A self-contained
-build made the first launch after a reboot about twice as slow, because
-antivirus had to scan its private ~80 MB runtime copy; the shared runtime is
-scanned and cached once for all .NET apps. Runtime security updates come from
-Windows Update or the .NET installer, not from republishing WVista.
+`-Publish` creates the `bin` application directory: `wvista.exe`, `winipv.exe`,
+`winvmp.exe` (one CMake build of the same sources with a product define),
+`libmpv-2.dll`, `vulkan-1.dll`, the `imagemagick` folder (ImageMagick DLLs,
+coder modules and configuration), `LICENSE` and `licenses`.
+`-Test` runs the native unit tests through `ctest` (settings, folder rules,
+natural sort, file associations, image decoding through WIC and ImageMagick,
+metadata, tone mapping, and headless libmpv playback and subtitles).
 `-Test` also requires an existing `ffmpeg.exe` on PATH to generate synthetic
 video fixtures. The test FFmpeg is **not** bundled. External HEIC reference files
 are downloaded with pinned hashes into ignored `artifacts\test-media`; they are
 never included in the published app or installer.
 
-`dotnet run --project tests\WVista.Tests -c Release -- --image-benchmark`
-measures 24-megapixel JPEG/PNG/BMP fit decoding and cache hits.
-`--image-file "path"` instead checks one existing image and its metadata.
-The regular suite includes physical mouse input. On a locked/noninteractive
-desktop, `--no-input` runs the other checks and explicitly reports the omitted
-mouse cases; it does not claim those cases passed.
-
-`.\tests\test-release.ps1` checks the actual published processes, shared .NET 10
-runtime loading and app-local decoder loading. Without a machine-wide .NET 10,
-it uses `%USERPROFILE%\.dotnet` and installs with `/NORUNTIME`.
+`.\tests\test-release.ps1` checks the actual published processes: no .NET
+runtime is loaded, a JPEG session loads neither ImageMagick nor libmpv, and
+HEIC loads the app-local ImageMagick. It also checks the version information of
+all three executables, that WinIPV and WinVMP start with their own titles and
+settings, refuse the other media kind, and never load the other kind's engine.
 Add `-Installer` to exercise an isolated test-identity
 install, file hashes, Unicode shortcuts, locked-file preflight, Audio coexistence
 and uninstall, then restore the production setup. All-users tests run only when
 the test process is already elevated; UAC is not automated.
 
-`get-dependencies.ps1` verifies pinned libmpv and Vulkan runtime archives.
+`get-dependencies.ps1` verifies pinned libmpv, Vulkan runtime and ImageMagick
+archives. ImageMagick's official Q16-HDRI x64 DLL setup is unpacked with the
+pinned innoextract tool (setup is never run) and trimmed to the coders WVista
+uses; an import library for libmpv is generated from the DLL with MSVC `lib`.
 The app-local Vulkan loader is required by the selected libmpv build even
 though WVista uses D3D11, not Vulkan, for presentation. Preserve the verified
 `artifacts\downloads` cache: the upstream mpv build service can expire older
 binary releases. Updating a dependency requires updating its lock and notices.
 
 Installer output:
-`artifacts\installer\wavedsp-vista-setup-1.0.0-x64.exe`.
+`artifacts\installer\wavedsp-vista-setup-2.0.0-x64.exe`.
 It installs under `Program Files\wavedsp\WVista`, or
-`%LOCALAPPDATA%\Programs\wavedsp\WVista` for Only me, with a **WaveDSP - WVista**
-desktop shortcut (matching WaveDSP Audio's **WaveDSP - WPlayer**) and a WaveDSP
-Vista Start menu folder. Upgrades remove the older **WaveDSP Vista - WVista**
-desktop shortcut. `Uninstall-Vista.exe`, `install-vista.ini` and the `WaveDSP.Vista`
+`%LOCALAPPDATA%\Programs\wavedsp\WVista` for Only me, with **WaveDSP - WinIPV**
+and **WaveDSP - WinVMP** desktop shortcuts (matching WaveDSP Audio's **WaveDSP - WPlayer**)
+and a WaveDSP Vista Start menu folder with WVista, WinIPV and WinVMP shortcuts (each
+carrying its application's taskbar identity). WVista has no desktop shortcut; upgrades
+remove the older **WaveDSP - WVista** and **WaveDSP Vista - WVista** desktop shortcuts.
+`Uninstall-Vista.exe`, `install-vista.ini` and the `WaveDSP.Vista`
 registration are separate from WaveDSP Audio. Uninstall removes only its known
 files, preserves extra files/settings/media, and does not remove WinSap/WPlayer.
-Windows Installed apps lists the bundle as **WaveDsp WVista**, separately from
-**WaveDsp Audio (WPlayer and WinSap)**; existing registration identities are
+Windows Installed apps lists the bundle as **WaveDSP WVista (WinIPV and WinVMP)**, separately from
+**WaveDSP Audio (WPlayer and WinSap)**; existing registration identities are
 retained for upgrades.
-Uninstall never removes or modifies `%USERPROFILE%\.wvista`,
+Uninstall also removes each application's Open with registration when it points
+into the installation. It never removes or modifies `%USERPROFILE%\.wvista`,
+`%USERPROFILE%\.winipv`, `%USERPROFILE%\.winvmp`,
 `%USERPROFILE%\.wplayer` or `HKCU\Software\WangTian\WinSap`.
 File associations remain opt-in from the app.
-Setup uses an existing machine-wide .NET 10 Desktop Runtime (any 10.0.x).
-Otherwise it runs the embedded Microsoft runtime installer for all users, which
-needs administrator permission (a UAC prompt even for Only me); failure returns
-1603. `build-installer.ps1` downloads the latest .NET 10 Desktop Runtime from
-Microsoft's release metadata, checks its SHA-512 hash and Microsoft signature,
-and caches it in `artifacts\installer-tools\dotnet`. `/NORUNTIME` skips this
-step. Uninstall leaves the shared runtime installed.
+Setup needs no runtime; Only me installs never ask for administrator
+permission. Upgrading a 1.x installation removes its .NET and Magick.NET files.
+A .NET Desktop Runtime installed by 1.x setup is shared and is left installed.
 Setup, uninstall and desktop/Start menu shortcuts use the current flower-ring
-icon; the shortcuts explicitly reference the packaged `WVista\wvista.ico`.
+icon; the shortcuts explicitly reference the packaged `WVista\wvista.ico`
+(WinVMP's shortcut uses `WVista\winvmp.ico`).
 
 ```powershell
 .\build-installer.ps1
-.\build-installer.ps1 -Version 1.0.1 -SkipBuild
+.\build-installer.ps1 -Version 2.0.1 -SkipBuild
 ```
 
 `-Version` changes the setup version; application version is in
-`src\WVista\WVista.csproj`. Portable NSIS is hash-verified/downloaded if no
+`src\Win32\version.h`. Portable NSIS is hash-verified/downloaded if no
 compiler is supplied. `-CompilerPath` selects an existing `makensis.exe`.
 
 ## Source control
@@ -261,12 +327,12 @@ Commit source, projects, tests, SVG/ICO artwork, build/installer scripts,
 `get-dependencies.ps1`, `native-dependencies.json`, `LICENSE` and the `licenses`
 directory. The checked-in `.gitignore` excludes all `bin`/`obj` output,
 `artifacts` (download caches, media fixtures, previews and installers), `native`
-(restored third-party binaries), `.vs` and `*.user` settings.
+(restored third-party binaries), `out` (CMake build), `.vs` and `*.user` settings.
 Do not force-add these generated or downloaded files.
 
 On a fresh checkout, `build.ps1` restores the pinned native dependencies with
-`get-dependencies.ps1` and restores NuGet packages. Do not commit native DLLs or
-NuGet/runtime binaries to make the checkout build. Keep a separate backup of
+`get-dependencies.ps1`. Do not commit native DLLs or other downloaded binaries
+to make the checkout build. Keep a separate backup of
 the verified dependency download cache because upstream binary URLs may expire.
 Publishing source is separate from publishing installers; the redistribution
 work described below still applies before sharing compiled WVista releases.
@@ -276,8 +342,9 @@ work described below still applies before sharing compiled WVista releases.
 This is an **unsigned local preview**, not a Store submission. MIT applies to
 WVista code only, not the complete dependency bundle. Keep all bundled licenses
 and notices. See `licenses\THIRD-PARTY-NOTICES.txt`,
-`licenses\native-dependencies.json`, the full upstream licenses and Magick.NET
-notices. The replaceable native DLLs must remain separate.
+`licenses\native-dependencies.json`, the full upstream licenses and ImageMagick
+notices. The `Magick.NET-*` notices belong to the 1.x source and are not
+shipped with 2.x. The replaceable native DLLs must remain separate.
 
 Before publishing externally, complete the corresponding-source/version and
 license inventory for every statically linked dependency of the prebuilt libmpv

@@ -5,3 +5,4 @@
 /native/
 .vs/
 *.user
+/out/

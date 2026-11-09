@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.0.0',
     [string]$CompilerPath,
     [string]$ProductKey = 'WaveDSP.Vista',
     [string]$ProductName = 'WaveDSP Vista',
@@ -10,13 +10,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if (-not $SkipBuild) { & (Join-Path $PSScriptRoot 'build.ps1') -Publish }
 $published = Join-Path $PSScriptRoot 'bin'
-$config = Get-Content (Join-Path $published 'wvista.runtimeconfig.json') -Raw | ConvertFrom-Json
-if ($config.runtimeOptions.includedFrameworks -or
-    @($config.runtimeOptions.frameworks | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -match '^10\.0\.' }).Count -ne 1) {
-    throw 'The installer requires a WVista publish that uses the shared .NET 10 Desktop Runtime. Run build.ps1 -Publish.'
+foreach ($name in @('wvista.exe','winipv.exe','winvmp.exe','libmpv-2.dll','vulkan-1.dll','imagemagick\CORE_RL_MagickCore_.dll','LICENSE')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $published $name))) { throw "WVista publish is incomplete: $name. Run build.ps1 -Publish." }
 }
-foreach ($name in @('coreclr.dll','hostfxr.dll','hostpolicy.dll')) {
-    if (Test-Path -LiteralPath (Join-Path $published $name)) { throw "WVista publish bundles a runtime file: $name. Run build.ps1 -Publish." }
+foreach ($name in @('wvista.dll','wvista.runtimeconfig.json','coreclr.dll','Magick.NET.Core.dll')) {
+    if (Test-Path -LiteralPath (Join-Path $published $name)) { throw "bin still holds the .NET 1.x file $name. Run build.ps1 -Publish." }
 }
 if ($ProductKey -notmatch '^[A-Za-z0-9._-]+$' -or $ProductName -notmatch '^[A-Za-z0-9 ._-]+$' -or $ShortcutPrefix -notmatch '^[A-Za-z0-9 ._-]+$') { throw 'Invalid installer product identity.' }
 $tools = Join-Path $PSScriptRoot 'artifacts\installer-tools'
@@ -39,43 +37,6 @@ if (-not $CompilerPath) {
 }
 if (-not (Test-Path -LiteralPath $CompilerPath)) { throw "NSIS compiler not found: $CompilerPath" }
 
-function Get-DesktopRuntimeInstaller([string]$Directory) {
-    [IO.Directory]::CreateDirectory($Directory) | Out-Null
-    $file = $null
-    try {
-        $metadata = Invoke-RestMethod 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json' -TimeoutSec 60
-        $release = @($metadata.releases | Where-Object { $_.'release-version' -eq $metadata.'latest-release' })[0]
-        $file = @($release.windowsdesktop.files | Where-Object name -eq 'windowsdesktop-runtime-win-x64.exe')[0]
-        if (-not $file -or $file.url -notmatch '^https://builds\.dotnet\.microsoft\.com/' -or $file.hash -notmatch '^[0-9a-fA-F]{128}$') {
-            throw 'The .NET 10 release metadata has no x64 Windows Desktop Runtime installer.'
-        }
-        $path = Join-Path $Directory "windowsdesktop-runtime-$($release.windowsdesktop.version)-win-x64.exe"
-        if (-not (Test-Path -LiteralPath $path)) {
-            Invoke-WebRequest $file.url -OutFile "$path.partial" -UseBasicParsing -TimeoutSec 600
-            Move-Item -LiteralPath "$path.partial" -Destination $path -Force
-        }
-    }
-    catch {
-        $path = Get-ChildItem -LiteralPath $Directory -Filter 'windowsdesktop-runtime-10.0.*-win-x64.exe' |
-            Sort-Object { [version]($_.Name -replace '^windowsdesktop-runtime-|-win-x64\.exe$') } -Descending |
-            Select-Object -First 1 -ExpandProperty FullName
-        if (-not $path) { throw "The .NET 10 Desktop Runtime installer could not be downloaded: $($_.Exception.Message)" }
-        Write-Warning "Using the cached $(Split-Path -Leaf $path): $($_.Exception.Message)"
-        $file = $null
-    }
-    if ($file -and (Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $file.hash.ToUpperInvariant()) {
-        Remove-Item -LiteralPath $path -Force
-        throw 'The .NET Desktop Runtime installer failed SHA-512 verification.'
-    }
-    $signature = Get-AuthenticodeSignature -LiteralPath $path
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
-        throw "The .NET Desktop Runtime installer is not validly signed by Microsoft: $path"
-    }
-    return [pscustomobject]@{ Path = $path; Version = (Split-Path -Leaf $path) -replace '^windowsdesktop-runtime-|-win-x64\.exe$' }
-}
-$desktopRuntime = Get-DesktopRuntimeInstaller (Join-Path $tools 'dotnet')
-$runtimeVersion = [version]$desktopRuntime.Version
-$runtimeLabel = "$($runtimeVersion.Major).$($runtimeVersion.Minor)"
 $output = Join-Path $PSScriptRoot 'artifacts\installer'
 [IO.Directory]::CreateDirectory($output) | Out-Null
 $stage = Join-Path $output ('staging-' + [guid]::NewGuid().ToString('N'))
@@ -83,7 +44,6 @@ $stage = Join-Path $output ('staging-' + [guid]::NewGuid().ToString('N'))
 function NsisString([string]$Value) { return $Value.Replace('$', '$$') }
 try {
     Copy-Item -LiteralPath $published -Destination (Join-Path $stage 'WVista') -Recurse
-    Copy-Item -LiteralPath $desktopRuntime.Path -Destination (Join-Path $stage 'windowsdesktop-runtime-win-x64.exe')
     $files = @(Get-ChildItem (Join-Path $stage 'WVista') -File -Recurse | Sort-Object FullName)
     $install = [Collections.Generic.List[string]]::new()
     $remove = [Collections.Generic.List[string]]::new()
@@ -97,7 +57,7 @@ try {
         $check.Add('${If} ${FileExists} "$INSTDIR\' + $relative + '"')
         $check.Add('  FileOpen $8 "$INSTDIR\' + $relative + '" a')
         $check.Add('  ${If} ${Errors}')
-        $check.Add('    MessageBox MB_OK|MB_ICONSTOP "Close all WVista windows and check file permissions before continuing." /SD IDOK')
+        $check.Add('    MessageBox MB_OK|MB_ICONSTOP "Close all WVista, WinIPV and WinVMP windows and check file permissions before continuing." /SD IDOK')
         $check.Add('    SetErrorLevel 1618')
         $check.Add('    Abort')
         $check.Add('  ${EndIf}')
@@ -107,7 +67,7 @@ try {
         $remove.Add('  ClearErrors')
         $remove.Add('  Delete "$INSTDIR\' + $relative + '"')
         $remove.Add('  ${If} ${Errors}')
-        $remove.Add('    MessageBox MB_OK|MB_ICONSTOP "Could not remove application files. Close WVista and retry uninstall." /SD IDOK')
+        $remove.Add('    MessageBox MB_OK|MB_ICONSTOP "Could not remove application files. Close WVista, WinIPV and WinVMP and retry uninstall." /SD IDOK')
         $remove.Add('    SetErrorLevel 1603')
         $remove.Add('    Abort')
         $remove.Add('  ${EndIf}')
@@ -125,9 +85,43 @@ try {
         $remove.Add('${EndIf}')
         $remove.Add('ClearErrors')
     }
-    $source = Get-Content (Join-Path $PSScriptRoot 'src\WVista\Models.cs') -Raw
-    $types = @([regex]::Matches(($source -split 'public static MediaKind')[0], '"(\.[a-z0-9]+)"') | ForEach-Object { $_.Groups[1].Value })
-    $unregister = @($types | ForEach-Object { 'DeleteRegKey HKCU "Software\Classes\' + $_ + '\OpenWithList\wvista.exe"' })
+    $source = Get-Content (Join-Path $PSScriptRoot 'src\Win32\models.cpp') -Raw
+    function ReadTypes([string]$List) {
+        $match = [regex]::Match($source, 'MediaFiles::' + $List + '\s*=\s*\{([^}]*)\}')
+        $found = @([regex]::Matches($match.Groups[1].Value, 'L"(\.[a-z0-9]+)"') | ForEach-Object { $_.Groups[1].Value })
+        if ($found.Count -lt 8) { throw "Could not read $List from src\Win32\models.cpp." }
+        return $found
+    }
+    $imageTypes = ReadTypes 'ImageExtensions'
+    $videoTypes = ReadTypes 'VideoExtensions'
+    # Mirrors Associations::Register for each product (src\Win32\associations.cpp, product.cpp).
+    $products = @(
+        @{ Name='WVista'; Exe='wvista.exe'; Prefix='WaveDSP.WVista'; Images=$true; Videos=$true },
+        @{ Name='WinIPV'; Exe='winipv.exe'; Prefix='WaveDSP.WinIPV'; Images=$true; Videos=$false },
+        @{ Name='WinVMP'; Exe='winvmp.exe'; Prefix='WaveDSP.WinVMP'; Images=$false; Videos=$true })
+    $unregister = [Collections.Generic.List[string]]::new()
+    foreach ($product in $products) {
+        if (-not (Test-Path -LiteralPath (Join-Path $published $product.Exe))) { throw "WVista publish is incomplete: $($product.Exe). Run build.ps1 -Publish." }
+        $unregister.Add('ReadRegStr $0 HKCU "Software\Classes\Applications\' + $product.Exe + '\shell\open\command" ""')
+        $unregister.Add('${If} $0 == ''"$INSTDIR\WVista\' + $product.Exe + '" "%1"''')
+        $kinds = @()
+        if ($product.Images) { $kinds += ,@('Image', $imageTypes) }
+        if ($product.Videos) { $kinds += ,@('Video', $videoTypes) }
+        foreach ($kind in $kinds) {
+            $progId = $product.Prefix + '.' + $kind[0]
+            foreach ($type in $kind[1]) {
+                $unregister.Add('  DeleteRegKey HKCU "Software\Classes\' + $type + '\OpenWithList\' + $product.Exe + '"')
+                $unregister.Add('  DeleteRegValue HKCU "Software\Classes\' + $type + '\OpenWithProgids" "' + $progId + '"')
+            }
+            $unregister.Add('  DeleteRegKey HKCU "Software\Classes\' + $progId + '"')
+        }
+        $unregister.Add('  DeleteRegValue HKCU "Software\RegisteredApplications" "' + $product.Name + '"')
+        $unregister.Add('  DeleteRegKey HKCU "Software\WaveDSP\' + $product.Name + '"')
+        $unregister.Add('  DeleteRegKey HKCU "Software\Classes\Applications\' + $product.Exe + '"')
+        $unregister.Add('${EndIf}')
+    }
+    $unregister.Add('DeleteRegKey /ifempty HKCU "Software\WaveDSP"')
+    $unregister.Add('ClearErrors')
     $encoding = [Text.UTF8Encoding]::new($true)
     [IO.File]::WriteAllLines((Join-Path $stage 'install-files.nsh'), $install, $encoding)
     [IO.File]::WriteAllLines((Join-Path $stage 'uninstall-files.nsh'), $remove, $encoding)
@@ -135,7 +129,6 @@ try {
     [IO.File]::WriteAllLines((Join-Path $stage 'unregister-files.nsh'), $unregister, $encoding)
     $setup = Join-Path $output "wavedsp-vista-setup-$Version-x64.exe"
     & $CompilerPath /V2 "/DVERSION=$Version" "/DPAYLOAD=$stage" "/DOUTPUT_FILE=$setup" `
-        "/DRUNTIME_VERSION=$runtimeVersion" "/DRUNTIME_LABEL=$runtimeLabel" `
         "/DPRODUCT_KEY=$ProductKey" "/DPRODUCT_NAME=$ProductName" "/DSHORTCUT_PREFIX=$ShortcutPrefix" (Join-Path $PSScriptRoot 'installer\WaveDSPVista.nsi') | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'WaveDSP Vista installer compilation failed.' }
     $manifest | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $output "wavedsp-vista-$Version-manifest.json") -Encoding utf8

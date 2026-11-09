@@ -1,0 +1,69 @@
+/************************************************************************
+ *
+ *  WVista - Resources
+ *
+ *  FILE:      app.rc
+ *
+ *  PURPOSE:   Application icon and version information. The About dialog
+ *             is built in code (about.cpp) so it can follow the theme.
+ *             Compiled once per executable with WVISTA_PRODUCT; the
+ *             manifest is configured per product from app.manifest.in
+ *             into the build tree and found through the include path.
+ *
+ *  Update:    2026.11 Native Win32 port (2.0.0)
+ *
+ ************************************************************************/
+
+#include <windows.h>
+#include "resource.h"
+#include "version.h"
+#include "productnames.h"
+
+#if WVISTA_PRODUCT == WVISTA_PRODUCT_WINIPV
+#define WVISTA_RC_NAME WVISTA_NAME_1
+#define WVISTA_RC_DESCRIPTION WVISTA_DESCRIPTION_1
+#define WVISTA_RC_EXECUTABLE WVISTA_EXECUTABLE_1
+#define WVISTA_RC_ICON "wvista.ico"
+#elif WVISTA_PRODUCT == WVISTA_PRODUCT_WINVMP
+#define WVISTA_RC_NAME WVISTA_NAME_2
+#define WVISTA_RC_DESCRIPTION WVISTA_DESCRIPTION_2
+#define WVISTA_RC_EXECUTABLE WVISTA_EXECUTABLE_2
+#define WVISTA_RC_ICON "winvmp.ico"
+#else
+#define WVISTA_RC_NAME WVISTA_NAME_0
+#define WVISTA_RC_DESCRIPTION WVISTA_DESCRIPTION_0
+#define WVISTA_RC_EXECUTABLE WVISTA_EXECUTABLE_0
+#define WVISTA_RC_ICON "wvista.ico"
+#endif
+
+// WinIPV shares the flower ring; WinVMP has its own play-button ring.
+IDI_WVISTA ICON WVISTA_RC_ICON
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "product.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION WVISTA_VERSION_MAJOR,WVISTA_VERSION_MINOR,WVISTA_VERSION_PATCH,0
+ PRODUCTVERSION WVISTA_VERSION_MAJOR,WVISTA_VERSION_MINOR,WVISTA_VERSION_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "WaveDSP\0"
+      VALUE "FileDescription", WVISTA_RC_NAME " - " WVISTA_RC_DESCRIPTION "\0"
+      VALUE "InternalName", WVISTA_RC_EXECUTABLE "\0"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Tian Wang\0"
+      VALUE "OriginalFilename", WVISTA_RC_EXECUTABLE ".exe\0"
+      VALUE "ProductName", WVISTA_RC_NAME "\0"
+      VALUE "FileVersion", WVISTA_VERSION_STRING "\0"
+      VALUE "ProductVersion", WVISTA_VERSION_STRING "\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

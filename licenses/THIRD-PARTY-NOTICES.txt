@@ -23,26 +23,30 @@ Its independently licensed dependencies are not relicensed as MIT.
    Including the GPL text required by LGPL v3 does not make WVista GPL.
    The FFmpeg executable used for tests is external and is not distributed.
 
-3. ImageMagick / Magick.NET / image codecs
-   Magick.NET-Q16-HDRI-x64 15.0.0, including ImageMagick 7.1.2-33.
-   See Magick.NET-NOTICE.txt and Magick.NET-COPYRIGHT.txt for the upstream
-   notices and licenses for Magick.NET, ImageMagick, libheif, libde265 and the
-   other bundled image/color/compression libraries.
-   Source: https://github.com/dlemstra/Magick.NET/tree/15.0.0
-   Native component sources: https://github.com/dlemstra/Magick.Native
-
+3. ImageMagick / image codecs
+   ImageMagick 7.1.2-35 Q16-HDRI x64 (official Windows DLL build), shipped in
+   the imagemagick folder and loaded only when a file needs it (HEIC/HEIF,
+   AVIF, JPEG XL, OpenEXR, Radiance HDR and the other non-WIC cases).
+   See ImageMagick-LICENSE.txt for the ImageMagick License and
+   ImageMagick-NOTICE.txt for the upstream notices of the bundled delegate
+   libraries (libheif, libde265, aom, libjxl, OpenEXR, libjpeg-turbo,
+   libpng, libtiff, libwebp, lcms, zlib and others).
+   Source: https://github.com/ImageMagick/ImageMagick (exact commit and
+   archive SHA-256 in native-dependencies.json)
+   Build recipe: https://github.com/ImageMagick/ImageMagick-Windows
+   The imagemagick folder also carries Microsoft's redistributable VC++
+   runtime DLLs that the ImageMagick build requires.
+   WVista 1.x used Magick.NET; it is not part of WVista 2.x.
 4. Vulkan loader 1.4.363.0
    App-local vulkan-1.dll from LunarG's official x64 runtime-components archive.
    This is a load-time dependency of libmpv, not the chosen rendering API.
    See VulkanRT-License.txt, containing the upstream notices/terms.
    Source/archive references and SHA-256 are in native-dependencies.json.
 
-5. Microsoft .NET / Windows Desktop
-   The self-contained publish includes .NET's runtime and Windows Desktop
-   assemblies, licenses and ThirdPartyNotices.txt in the application directory.
-   Source: https://github.com/dotnet/runtime
-   Source: https://github.com/dotnet/wpf
-
+5. Microsoft Windows components
+   WVista 2.x is a native application and ships no .NET runtime. It uses
+   Windows' own WIC, Direct2D, DirectWrite and Shell components and Windows'
+   built-in "sRGB Color Space Profile.icm" as the colour target.
 Release status
 --------------
 This local preview records the direct media dependency source revisions and

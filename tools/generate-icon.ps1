@@ -1,9 +1,12 @@
-param()
+param(
+    [string]$Source,
+    [string]$Target
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore, WindowsBase
 $root = Split-Path $PSScriptRoot -Parent
-$source = Join-Path $root 'src\WVista\wvista.svg'
-$target = Join-Path $root 'src\WVista\wvista.ico'
+$source = if ($Source) { [IO.Path]::GetFullPath($Source) } else { Join-Path $root 'src\WVista\wvista.svg' }
+$target = if ($Target) { [IO.Path]::GetFullPath($Target) } else { Join-Path $root 'src\WVista\wvista.ico' }
 [xml]$svg = [IO.File]::ReadAllText($source)
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $brushes = @{}
@@ -90,5 +93,6 @@ try {
 finally { $writer.Dispose() }
 $artifacts = Join-Path $root 'artifacts'
 [IO.Directory]::CreateDirectory($artifacts) | Out-Null
-[IO.File]::WriteAllBytes((Join-Path $artifacts 'wvista-icon-256.png'), $frames[-1].Bytes)
-Write-Output "Generated $target from the editable SVG (16-256 pixels)."
+$preview = [IO.Path]::GetFileNameWithoutExtension($target) + '-icon-256.png'
+[IO.File]::WriteAllBytes((Join-Path $artifacts $preview), $frames[-1].Bytes)
+Write-Output "Generated $target from $source (16-256 pixels)."

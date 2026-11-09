@@ -14,5 +14,20 @@
     "url": "https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip",
     "sha256": "a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a",
     "source": "https://github.com/KhronosGroup/Vulkan-Loader/tree/v1.4.363"
+  },
+  "imageMagick": {
+    "version": "7.1.2-35",
+    "variant": "Q16-HDRI x64 DLL build",
+    "url": "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-35/ImageMagick-7.1.2-35-Q16-HDRI-x64-dll.exe",
+    "sha256": "32cc21fe23f7d7b7d9133905a2dc5aac94f574a07740911d948eb88b09a0b432",
+    "source": "https://github.com/ImageMagick/ImageMagick/tree/2eded79da7219d1af596e0eee4ba986ef14976a4",
+    "buildSource": "https://github.com/ImageMagick/ImageMagick-Windows",
+    "license": "ImageMagick License; bundled delegate libraries keep their own licenses (NOTICE.txt)"
+  },
+  "innoextract": {
+    "version": "1.9",
+    "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip",
+    "sha256": "6989342c9b026a00a72a38f23b62a8e6a22cc5de69805cf47d68ac2fec993065",
+    "purpose": "Build tool only: unpacks the ImageMagick DLL setup without running it. Not redistributed."
   }
 }

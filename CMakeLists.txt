@@ -1,0 +1,110 @@
+cmake_minimum_required(VERSION 3.24)
+project(WVista VERSION 2.0.0 LANGUAGES CXX RC)
+
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "WVista requires Windows x64.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+set(WVISTA_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/native" CACHE PATH "libmpv and ImageMagick from get-dependencies.ps1")
+set(WVISTA_MAGICK "${WVISTA_NATIVE}/imagemagick")
+if(NOT EXISTS "${WVISTA_MAGICK}/include/MagickCore/MagickCore.h" OR NOT EXISTS "${WVISTA_NATIVE}/include/mpv/client.h")
+  message(FATAL_ERROR "Native dependencies are missing. Run get-dependencies.ps1 first.")
+endif()
+
+# Platform-free logic and the decoders, shared by the application and the tests.
+add_library(wvista_core STATIC
+  src/Win32/util.cpp
+  src/Win32/json.cpp
+  src/Win32/models.cpp
+  src/Win32/sdrcolor.cpp
+  src/Win32/metadata.cpp
+  src/Win32/imageloader.cpp
+  src/Win32/magick.cpp
+  src/Win32/mpvplayer.cpp
+  src/Win32/product.cpp
+  src/Win32/formatprobe.cpp
+)
+target_include_directories(wvista_core PUBLIC src/Win32)
+target_include_directories(wvista_core SYSTEM PRIVATE "${WVISTA_MAGICK}/include" "${WVISTA_NATIVE}/include")
+target_compile_definitions(wvista_core PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+# The static CRT hides _DLL, so ImageMagick's headers must be told they import from DLLs.
+target_compile_definitions(wvista_core PRIVATE _MAGICKDLL_)
+target_link_libraries(wvista_core PUBLIC "${WVISTA_MAGICK}/lib/CORE_RL_MagickCore_.lib" delayimp
+  windowscodecs ole32 oleaut32 propsys shlwapi xmllite bcrypt)
+
+# The user interface, compiled once and linked into the three products.
+add_library(wvista_ui STATIC
+  src/Win32/async.cpp
+  src/Win32/mainmedia.cpp
+  src/Win32/theme.cpp
+  src/Win32/graphics.cpp
+  src/Win32/panel.cpp
+  src/Win32/folderlist.cpp
+  src/Win32/folderpanel.cpp
+  src/Win32/viewpanel.cpp
+  src/Win32/controlspanel.cpp
+  src/Win32/metadatagrid.cpp
+  src/Win32/menubar.cpp
+  src/Win32/mainwindow.cpp
+  src/Win32/about.cpp
+  src/Win32/associations.cpp
+)
+target_link_libraries(wvista_ui PUBLIC wvista_core comctl32 comdlg32 shell32 dwmapi uxtheme d2d1 dwrite wtsapi32)
+
+# One executable per product. Only currentproduct.cpp, main.cpp and the
+# resources see WVISTA_PRODUCT; the manifest is configured per product from
+# the names in productnames.h, so they are written down only once.
+file(READ src/Win32/productnames.h WVISTA_PRODUCT_HEADER)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/Win32/productnames.h)
+set(WVISTA_EXECUTABLES)
+foreach(index RANGE 2)
+  string(REGEX MATCH "#define WVISTA_EXECUTABLE_${index} \"([^\"]+)\"" match "${WVISTA_PRODUCT_HEADER}")
+  set(target "${CMAKE_MATCH_1}")
+  string(REGEX MATCH "#define WVISTA_NAME_${index} \"([^\"]+)\"" match "${WVISTA_PRODUCT_HEADER}")
+  set(WVISTA_PRODUCT_NAME "${CMAKE_MATCH_1}")
+  string(REGEX MATCH "#define WVISTA_DESCRIPTION_${index} \"([^\"]+)\"" match "${WVISTA_PRODUCT_HEADER}")
+  set(WVISTA_PRODUCT_DESCRIPTION "${CMAKE_MATCH_1}")
+  if(NOT target OR NOT WVISTA_PRODUCT_NAME OR NOT WVISTA_PRODUCT_DESCRIPTION)
+    message(FATAL_ERROR "productnames.h does not define product ${index}.")
+  endif()
+  set(resources "${CMAKE_CURRENT_BINARY_DIR}/resources/${target}")
+  configure_file(src/Win32/app.manifest.in "${resources}/product.manifest" @ONLY)
+  add_executable(${target} WIN32 src/Win32/main.cpp src/Win32/currentproduct.cpp src/Win32/app.rc)
+  target_compile_definitions(${target} PRIVATE WVISTA_PRODUCT=${index})
+  target_include_directories(${target} PRIVATE "${resources}")
+  target_link_libraries(${target} PRIVATE wvista_ui)
+  # The manifest is embedded by app.rc; keep the linker from adding a second one.
+  target_link_options(${target} PRIVATE /MANIFEST:NO /DELAYLOAD:CORE_RL_MagickCore_.dll)
+  list(APPEND WVISTA_EXECUTABLES ${target})
+endforeach()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(wvista_tests tests/Native/tests.cpp src/Win32/associations.cpp)
+  target_link_libraries(wvista_tests PRIVATE wvista_core shell32 advapi32)
+  # Fixtures are written through MagickCore, after Magick::Load has mapped the private DLL set.
+  target_include_directories(wvista_tests SYSTEM PRIVATE "${WVISTA_MAGICK}/include")
+  target_compile_definitions(wvista_tests PRIVATE _MAGICKDLL_)
+  target_link_options(wvista_tests PRIVATE /DELAYLOAD:CORE_RL_MagickCore_.dll)
+  target_compile_definitions(wvista_tests PRIVATE
+    "WVISTA_NATIVE_DIR=L\"${WVISTA_NATIVE}\""
+    "WVISTA_SOURCE_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+  add_test(NAME native_unit_tests COMMAND wvista_tests)
+endif()
+
+if(MSVC)
+  set(WVISTA_TARGETS wvista_core wvista_ui ${WVISTA_EXECUTABLES})
+  if(BUILD_TESTING)
+    list(APPEND WVISTA_TARGETS wvista_tests)
+  endif()
+  foreach(target ${WVISTA_TARGETS})
+    target_compile_options(${target} PRIVATE /W4 /WX /permissive- /utf-8 /EHsc /MP)
+  endforeach()
+  foreach(target ${WVISTA_EXECUTABLES})
+    target_link_options(${target} PRIVATE /WX)
+  endforeach()
+endif()
