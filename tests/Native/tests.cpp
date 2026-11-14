@@ -467,6 +467,15 @@ void TestProducts()
   vmpStore.Save(videoSettings);
   Check(ipvStore.Load().volume == 11 && vmpStore.Load().volume == 22 && FileExists(Path(L"products\\.winipv\\settings.json")) &&
     FileExists(Path(L"products\\.winvmp\\settings.json")), L"WinIPV and WinVMP keep independent settings.json files");
+
+  // Above 100% is digital amplification; it is kept, and anything beyond the limit is clamped.
+  videoSettings.volume = 120;
+  vmpStore.Save(videoSettings);
+  const double boosted = vmpStore.Load().volume;
+  videoSettings.volume = 400;
+  vmpStore.Save(videoSettings);
+  Check(boosted == 120 && vmpStore.Load().volume == MaxVolume && MaxVolume == 125,
+    L"Volume keeps a 100-125% boost and clamps larger values");
 }
 void TestMediaFiles()
 {

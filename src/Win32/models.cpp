@@ -587,7 +587,7 @@ ViewerSettings SettingsStore::Deserialize(const std::string& utf8, const std::ws
   s.accent = static_cast<AccentScheme>(accent);
   s.kind = static_cast<MediaKind>(kind);
   s.mode = static_cast<PlaybackMode>(mode);
-  s.volume = std::clamp(s.volume, 0.0, 100.0);
+  s.volume = std::clamp(s.volume, 0.0, MaxVolume);
   s.position = std::max(0.0, s.position);
   s.sidebarWidth = std::clamp(s.sidebarWidth, 170.0, 480.0);
   if (!s.folderMemory) {

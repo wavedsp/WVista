@@ -691,7 +691,7 @@ void MainWindow::ActualSize()
 
 void MainWindow::SetVolume(double volume)
 {
-  settings.volume = std::clamp(volume, 0.0, 100.0);
+  settings.volume = std::clamp(volume, 0.0, MaxVolume);
   controls.volume->value = settings.volume;
   if (player) player->SetVolume(settings.volume);
   controls.Refresh();

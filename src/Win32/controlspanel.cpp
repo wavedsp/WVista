@@ -16,6 +16,7 @@
  ************************************************************************/
 
 #include "controlspanel.h"
+#include "models.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,7 +84,7 @@ HWND ControlsPanel::Create(HWND parent, bool images, bool videos)
   tracks->enabled = false;
   mute = transport(0xE767, L"Mute / restore volume");
   volume = &Add(WidgetType::Slider);
-  volume->maximum = 100;
+  volume->maximum = MaxVolume;
   volume->snapToInteger = true;
   volume->tooltip = L"Volume";
   mode = &Add(WidgetType::Combo);

@@ -1,6 +1,6 @@
 # WVista
 
-WaveDSP's folder-focused image viewer and video player for Windows. Version 2.0.0.
+A folder-focused image viewer and video player for Windows. Version 2.0.0.
 The application's own source is MIT-licensed. Native media components have
 separate licenses.
 
@@ -51,7 +51,9 @@ overlay. Drag/drop one file or folder to open it.
 Click or drag the position bar to seek; release returns focus to Play without
 a rectangular slider focus outline. Right-click a video to pause/resume.
 
-Volume shows its percentage beside a wider slider. Dragging snaps to whole
+Volume shows its percentage beside a wider slider and goes up to 125%; above
+100% libmpv amplifies the audio digitally to lift quietly mastered clips (loud
+sources may clip). Dragging snaps to whole
 percentages; hover over the slider and use the mouse wheel for 1% adjustments,
 or focus it and use arrow keys (1%) / Page Up and Page Down (5%).
 Volume, playback mode and fullscreen stay right-aligned; on narrow windows

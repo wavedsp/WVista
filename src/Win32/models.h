@@ -123,6 +123,10 @@ struct FormatCapabilities {
   std::vector<std::wstring> videoExtensions;
 };
 
+// Volume slider limit in percent. Above 100 libmpv amplifies digitally (its
+// default volume-max is 130), which helps quietly mastered clips; like VLC's 125%.
+constexpr double MaxVolume = 125;
+
 struct ViewerSettings {
   std::optional<std::wstring> lastFile;
   std::optional<std::wstring> lastFolder;

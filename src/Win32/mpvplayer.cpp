@@ -16,6 +16,7 @@
  ************************************************************************/
 
 #include "mpvplayer.h"
+#include "models.h"
 #include "util.h"
 
 #include <mpv/client.h>
@@ -198,6 +199,7 @@ MpvPlayer::MpvPlayer(HWND window, bool hardwareDecoding, bool headless)
     Option("demuxer-lavf-o", "protocol_whitelist=file");
     Option("demuxer-max-bytes", "33554432");
     Option("demuxer-max-back-bytes", "8388608");
+    Option("volume-max", Number(MaxVolume));
     Option("hwdec", headless || !hardwareDecoding ? "no" : "auto-safe");
     if (headless) {
       Option("vo", "null");
@@ -430,7 +432,7 @@ void MpvPlayer::Seek(double seconds, bool absolute)
 
 void MpvPlayer::SetVolume(double volume)
 {
-  Command({ "set", "volume", Number(std::clamp(volume, 0.0, 100.0)) });
+  Command({ "set", "volume", Number(std::clamp(volume, 0.0, MaxVolume)) });
 }
 
 void MpvPlayer::SetMuted(bool muted)
