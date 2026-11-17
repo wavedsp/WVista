@@ -33,6 +33,8 @@ enum class MediaKind { Image, Video };
 enum class AppTheme { System, Light, Dark };
 enum class AccentScheme { Blue, Green, Red, Purple, Grey };
 enum class PlaybackMode { SingleFile, InOrder, ListLoop, Shuffle, Random, RepeatOne };
+// Auto shows an image 1:1 while it fits the view and fits it otherwise.
+enum class ImageSizing { Auto, Fit, Actual };
 
 // ===================== Media files =======================
 
@@ -133,7 +135,7 @@ struct ViewerSettings {
   MediaKind kind = MediaKind::Image;
   double position = 0;
   bool infoExpanded = false;
-  bool actualSize = false;
+  ImageSizing sizing = ImageSizing::Auto;
   double sidebarWidth = 245;
   double volume = 75;
   bool muted = false;

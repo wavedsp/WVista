@@ -190,7 +190,7 @@ Task MainWindow::Browse(std::wstring path, MediaKind kind, bool autoSelect, std:
     ResetMetadata();
     mediaFailed = false;
     currentImage.reset();
-    view.SetImage(nullptr, false);
+    view.SetImage(nullptr, settings.sizing);
     view.SetVideoVisible(false);
     view.SetImageVisible(false);
     view.SetMessageVisible(true);
@@ -382,7 +382,7 @@ Task MainWindow::OpenMedia(std::wstring path, bool paused, double position)
     view.SetImageVisible(true);
     ThrowIfCancelled(token);
     const POINT size = PreviewSize();
-    const bool actual = settings.actualSize;
+    const bool actual = settings.sizing == ImageSizing::Actual;
     std::shared_ptr<const ImageFrame> frame = images.TryCached(path, size.x, size.y, actual);
     if (!frame) {
       ImageLoader* loader = &images;
@@ -391,7 +391,8 @@ Task MainWindow::OpenMedia(std::wstring path, bool paused, double position)
     ThrowIfCancelled(token);
     if (closing) co_return;
     currentImage = frame;
-    view.SetImage(frame, settings.actualSize);
+    detailKey.reset();
+    view.SetImage(frame, settings.sizing);
     view.SetMessageVisible(false);
     const std::wstring kb = FormatThousands(static_cast<uint64_t>(std::llround(static_cast<double>(frame->fileSize) / 1024.0)));
     const std::wstring format = frame->format + L" | " + std::to_wstring(frame->width) + L" x " + std::to_wstring(frame->height) +
@@ -420,7 +421,7 @@ Task MainWindow::OpenMedia(std::wstring path, bool paused, double position)
     EnsureMetadata();
   }
   else {
-    view.SetImage(nullptr, false);
+    view.SetImage(nullptr, settings.sizing);
     view.SetImageVisible(false);
     view.SetVideoVisible(true);
     InitializePlayer();
@@ -451,12 +452,12 @@ void MainWindow::QueuePrefetch(const std::wstring& path, POINT size)
   if (found == files.end() || found + 1 == files.end()) return;
   const std::wstring next = *(found + 1);
   const std::wstring key = next + L"|" + std::to_wstring(size.x) + L"x" + std::to_wstring(size.y) + L"|" +
-    (settings.actualSize ? L"1" : L"0");
+    (settings.sizing == ImageSizing::Actual ? L"1" : L"0");
   if (prefetchKey && *prefetchKey == key) return;
   prefetchToken->store(true);
   prefetchToken = NewCancelToken();
   prefetchKey = key;
-  StartOperation(Prefetch(next, size.x, size.y, settings.actualSize, prefetchToken));
+  StartOperation(Prefetch(next, size.x, size.y, settings.sizing == ImageSizing::Actual, prefetchToken));
 }
 
 Task MainWindow::Prefetch(std::wstring path, int width, int height, bool actualSize, CancelToken token)
@@ -469,6 +470,47 @@ Task MainWindow::Prefetch(std::wstring path, int width, int height, bool actualS
   }
   catch (const AppError& failure) {
     OutputDebugStringW((L"WVista could not prefetch " + path + L": " + failure.Message() + L"\n").c_str());
+  }
+  catch (const std::exception&) {
+  }
+}
+
+/*****************************************************************************
+ * MainWindow::LoadDetail
+ *
+ * Zooming past the decoded resolution loads a sharper frame: the image at
+ * full size, or scaled to about 24 megapixels when larger, the 1:1 limit.
+ *
+ *****************************************************************************/
+void MainWindow::LoadDetail()
+{
+  const ImageFrame* shown = view.Image();
+  if (!currentPath || !shown || !view.NeedsDetail() || !IsCurrentKind(MediaKind::Image)) return;
+  const double pixels = static_cast<double>(shown->width) * shown->height;
+  const bool full = pixels <= 24e6;
+  const double shrink = full ? 1.0 : std::sqrt(24e6 / pixels);
+  const int width = static_cast<int>(std::ceil(shown->width * shrink));
+  const int height = static_cast<int>(std::ceil(shown->height * shrink));
+  const std::wstring key = *currentPath + L"|" + std::to_wstring(width) + L"x" + std::to_wstring(height);
+  if (detailKey == key) return;
+  detailKey = key;
+  StartOperation(Detail(*currentPath, width, height, full, mediaToken));
+}
+
+Task MainWindow::Detail(std::wstring path, int width, int height, bool full, CancelToken token)
+{
+  try {
+    ImageLoader* loader = &images;
+    const std::shared_ptr<const ImageFrame> frame = co_await Background([loader, path, width, height, full, token] {
+      return loader->Load(path, width, height, full, token);
+    });
+    if (closing || token->load() || currentPath != path || !view.Zoomed()) co_return;
+    view.SetDetail(frame);
+  }
+  catch (const Cancelled&) {
+  }
+  catch (const AppError& failure) {
+    OutputDebugStringW((L"WVista could not load detail for " + path + L": " + failure.Message() + L"\n").c_str());
   }
   catch (const std::exception&) {
   }
@@ -675,18 +717,31 @@ void MainWindow::HandleInput(const std::wstring& action)
   else if (action == L"frame-previous") StepFrame(true);
 }
 
-void MainWindow::Fit()
+// Choosing a mode, even the current one, also ends a zoom.
+void MainWindow::SetSizing(ImageSizing sizing)
 {
   if (!IsCurrentKind(MediaKind::Image)) return;
-  settings.actualSize = false;
+  settings.sizing = sizing;
   StartOperation(OpenMedia(*currentPath));
 }
 
-void MainWindow::ActualSize()
+// Shows the sizing mode as a pressed button unless zoomed, the scale beside
+// it, and starts a sharper decode when zoomed past the decoded pixels.
+void MainWindow::UpdateSizingControls()
 {
-  if (!IsCurrentKind(MediaKind::Image)) return;
-  settings.actualSize = !settings.actualSize;
-  StartOperation(OpenMedia(*currentPath));
+  const bool image = IsCurrentKind(MediaKind::Image) && view.Image();
+  const bool zoomed = view.Zoomed();
+  bool changed = false;
+  auto set = [&changed](Widget* button, bool active) {
+    changed |= button->active != active;
+    button->active = active;
+  };
+  set(controls.autoSize, image && !zoomed && settings.sizing == ImageSizing::Auto);
+  set(controls.actualSize, image && !zoomed && settings.sizing == ImageSizing::Actual);
+  set(controls.fit, image && !zoomed && settings.sizing == ImageSizing::Fit);
+  if (changed) controls.Refresh();
+  controls.SetZoomText(image ? std::to_wstring(std::lround(view.DisplayScale() * 100)) + L" %" : L"");
+  LoadDetail();
 }
 
 void MainWindow::SetVolume(double volume)
@@ -710,7 +765,8 @@ void MainWindow::ToggleMute()
 void MainWindow::UpdateSubtitleControls()
 {
   const bool image = IsCurrentKind(MediaKind::Image);
-  const bool sizingChanged = controls.actualSize->enabled != image || controls.fit->enabled != image;
+  const bool sizingChanged = controls.autoSize->enabled != image || controls.actualSize->enabled != image || controls.fit->enabled != image;
+  controls.autoSize->enabled = image;
   controls.actualSize->enabled = image;
   controls.fit->enabled = image;
   bool loaded = false;

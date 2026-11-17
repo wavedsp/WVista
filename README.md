@@ -72,12 +72,23 @@ subtitles to add one. The dropdown is also available in fullscreen controls.
 Embedded subtitle tracks also use libmpv's normal selection. Subtitle files
 are not added to the folder's media queue; external selection is per video.
 
-**1:1 and Fit are image-only controls** and are disabled for video:
-1:1 maps one image pixel to one physical screen pixel (accounting for display
-scaling), with scrolling for images larger than the view. Fit scales the
-entire image to the available view while retaining its aspect ratio. Clicking
-1:1 again returns to Fit. Video always fits the video panel while retaining
-its aspect ratio; the fullscreen button enlarges the viewing area, not the
+**Auto, 1:1 and Fit are image-only sizing buttons** and are disabled for
+video. Exactly one is shown pressed, and the choice is remembered. **Auto**, the
+default, shows an image 1:1 when it fits the view and fits it when it is
+larger. **1:1** maps one image pixel to one physical screen pixel (accounting
+for display scaling). **Fit** scales the entire image to the view, enlarging
+small images, while retaining its aspect ratio. The zoom percentage is shown
+next to the buttons.
+
+Ctrl+wheel (around the pointer), Ctrl+Plus / Ctrl+Minus and the View menu zoom
+from a quarter of the fitted size up to 3200%. Zoom steps stop at 100% and at
+the fitted size on the way through. While zoomed, no sizing button is pressed;
+click one to return to it. When an image is larger than the view, drag it with
+the left mouse button, scroll with the wheel (Shift+wheel scrolls
+sideways), or use W/A/S/D or Ctrl+arrow keys to move left, right, up and down. Zooming beyond the
+loaded preview decodes the image at full size (larger than 24 megapixels:
+as large as fits in 24 megapixels). Video always fits the video panel while
+retaining its aspect ratio; the fullscreen button enlarges the viewing area, not the
 video's native pixel resolution.
 
 Expand file information with its caret, then expand **EXIF / media metadata**
@@ -91,13 +102,16 @@ color/audio parameters. Missing tags are not invented.
 | Ctrl+O / Ctrl+Shift+O | Open file / folder |
 | Ctrl+N | Another independent window |
 | Left / Right | Previous/next image; seek playing video by five seconds; step paused video one frame |
-| Ctrl+Left / Ctrl+Right | Previous/next file |
+| Ctrl+Left / Ctrl+Right | Previous/next video file (images: move, see below) |
 | Space | Play/pause video; start/stop a three-second image slideshow |
 | Period / comma | Next / previous video frame |
 | F11 / Escape | Fullscreen / return to main window |
 | I | Fold/unfold file information |
-| 0 / 1 | Fit / actual image pixels |
+| Ctrl+Enter (or Ctrl+0) / 0 / 1 | Auto / Fit / actual image pixels |
+| Ctrl+wheel, Ctrl+Plus / Ctrl+Minus | Zoom the image in / out |
+| Drag, W / A / S / D, Ctrl+arrow keys | Move an image larger than the view |
 | F5 | Refresh the folder |
+| F1 | Help Topics |
 
 Playback modes: one file, in order, list loop, shuffle, random and repeat one.
 Frame stepping pauses video. Backward stepping can be slower because the
@@ -146,9 +160,12 @@ and Default Apps capabilities, so Windows lists all three independently. Each
 also has its own taskbar identity (AppUserModelID) and single-instance-safe
 settings lock. WinIPV and WinVMP currently use the WVista icon.
 
-**Help > About WVista** uses the same themed dialog layout as WPlayer, with a
-large flower-ring app icon, application version and media/license information.
-Its background, text and OK button follow the selected light/dark appearance.
+**Help > About WVista** (WinIPV, WinVMP) uses WinSap's About layout: the
+flower-ring app icon, the product name, version, copyright, author and license
+note, with OK centred below. **Help > Help Topics** (F1) opens a scrollable
+guide to folders and tabs, picture sizing, video playback, playing order and
+all shortcut keys; each application shows only the parts that apply to it.
+Both follow the selected light/dark appearance and accent.
 
 ## Media and color
 
@@ -280,9 +297,23 @@ archives. ImageMagick's official Q16-HDRI x64 DLL setup is unpacked with the
 pinned innoextract tool (setup is never run) and trimmed to the coders WVista
 uses; an import library for libmpv is generated from the DLL with MSVC `lib`.
 The app-local Vulkan loader is required by the selected libmpv build even
-though WVista uses D3D11, not Vulkan, for presentation. Preserve the verified
-`artifacts\downloads` cache: the upstream mpv build service can expire older
-binary releases. Updating a dependency requires updating its lock and notices.
+though WVista uses D3D11, not Vulkan, for presentation. Updating a dependency
+requires updating its lock and notices.
+
+Each archive is taken, in order, from the `artifacts\downloads` cache, from the
+folder named by the `WAVEDSP_DEPS_MIRROR` environment variable, or from its
+pinned URL, always checked against the pinned SHA-256. The upstream mpv build
+service keeps only about a month of builds, so the pinned libmpv URL expires
+quickly: preserve the verified `artifacts\downloads` cache (or a mirror folder).
+If a pinned archive has disappeared, the newest release is downloaded instead
+(checked against GitHub's published digest when there is one; for the Vulkan
+runtime the newest SDK version that has a runtime zip), a warning says so, and
+the choice is recorded in `artifacts\downloads\resolved-dependencies.json` so
+later builds reuse it. Pin it in `native-dependencies.json` and update the
+notices once it is tested. If nothing can be downloaded, the build stops with an
+error listing what was tried and which file to restore. A stamp in `native\`
+skips unpacking when the archives are unchanged. Set `GITHUB_TOKEN` if the
+GitHub API rate limit is hit.
 
 Installer output:
 `artifacts\installer\wavedsp-vista-setup-2.0.0-x64.exe`.
@@ -316,8 +347,9 @@ icon; the shortcuts explicitly reference the packaged `WVista\wvista.ico`
 ```
 
 `-Version` changes the setup version; application version is in
-`src\Win32\version.h`. Portable NSIS is hash-verified/downloaded if no
-compiler is supplied. `-CompilerPath` selects an existing `makensis.exe`.
+`src\Win32\version.h`. Portable NSIS 3.13 is hash-verified/downloaded if no
+compiler is supplied (the newest portable NSIS if 3.13 has disappeared).
+`-CompilerPath` selects an existing `makensis.exe`.
 
 ## Source control
 

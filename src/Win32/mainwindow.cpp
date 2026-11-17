@@ -64,8 +64,11 @@ enum CommandId : UINT {
   AssociationsCommand,
   ExitCommand,
   FullscreenCommand,
+  AutoSizeCommand,
   FitCommand,
   ActualSizeCommand,
+  ZoomInCommand,
+  ZoomOutCommand,
   InfoCommand,
   RefreshCommand,
   PlayPauseCommand,
@@ -86,6 +89,7 @@ enum CommandId : UINT {
   HardwareCommand,
   DetectFormatsCommand,
   AboutCommand,
+  HelpCommand,
 };
 
 const wchar_t* const ModeNames[] = { L"One file only", L"In order", L"List loop", L"Shuffle", L"Random", L"One file loop" };
@@ -324,8 +328,10 @@ void MainWindow::Wire()
   controls.play->onClick = [this] { PlayPause(); };
   controls.forward->onClick = [this] { Seek(5); };
   controls.next->onClick = [this] { Navigate(true); };
-  controls.actualSize->onClick = [this] { ActualSize(); };
-  controls.fit->onClick = [this] { Fit(); };
+  view.onScaleChanged = [this] { UpdateSizingControls(); };
+  controls.autoSize->onClick = [this] { SetSizing(ImageSizing::Auto); };
+  controls.actualSize->onClick = [this] { SetSizing(ImageSizing::Actual); };
+  controls.fit->onClick = [this] { SetSizing(ImageSizing::Fit); };
   controls.subtitles->onClick = [this] {
     UpdateSubtitleControls();
     SetSubtitlesVisible(!subtitlesChecked);
@@ -409,7 +415,7 @@ void MainWindow::Layout()
   const POINT size{ viewBorder.right - viewBorder.left, viewBorder.bottom - viewBorder.top };
   const bool resized = size.x != lastViewSize.x || size.y != lastViewSize.y;
   lastViewSize = size;
-  if (resized && currentImage && !settings.actualSize) SetTimer(hwnd, ResizeTimer, 250, nullptr);
+  if (resized && currentImage && settings.sizing != ImageSizing::Actual && !view.Zoomed()) SetTimer(hwnd, ResizeTimer, 250, nullptr);
 }
 
 void MainWindow::PaintBackground()
@@ -541,7 +547,7 @@ LRESULT MainWindow::Dispatch(UINT message, WPARAM wParam, LPARAM lParam)
     if (wParam == PollTimer) Poll();
     if (wParam == ResizeTimer) {
       KillTimer(hwnd, ResizeTimer);
-      if (currentPath && currentImage && !settings.actualSize) StartOperation(OpenMedia(*currentPath));
+      if (currentPath && currentImage && settings.sizing != ImageSizing::Actual && !view.Zoomed()) StartOperation(OpenMedia(*currentPath));
     }
     return 0;
   case WM_DROPFILES: {
@@ -665,6 +671,10 @@ bool MainWindow::HandleKey(UINT key)
     ToggleFullscreen();
     return true;
   }
+  if (key == VK_F1 && !fullscreen) {
+    ShowHelpTopics(hwnd);
+    return true;
+  }
   const bool control = GetKeyState(VK_CONTROL) < 0;
   const bool shift = GetKeyState(VK_SHIFT) < 0;
   if (control && key == 'O') {
@@ -672,6 +682,10 @@ bool MainWindow::HandleKey(UINT key)
     else OpenFile();
   }
   else if (control && key == 'N') NewWindow();
+  else if (control && settings.kind == MediaKind::Image && key >= VK_LEFT && key <= VK_DOWN) {
+    // Like A/D/W/S; plain Left/Right already change the picture.
+    if (view.Pannable()) view.Pan(key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0, key == VK_UP ? -1 : key == VK_DOWN ? 1 : 0);
+  }
   else if (key == VK_RIGHT) {
     if (control || settings.kind == MediaKind::Image) Navigate(true);
     else MoveVideo(false);
@@ -682,8 +696,16 @@ bool MainWindow::HandleKey(UINT key)
   }
   else if (key == VK_SPACE) PlayPause();
   else if (key == 'I') ToggleInfo();
-  else if (key == '0' || key == VK_NUMPAD0) Fit();
-  else if (key == '1' || key == VK_NUMPAD1) ActualSize();
+  // Both Enter keys send VK_RETURN whatever the Num Lock state, unlike the keypad 0.
+  else if (control && (key == VK_RETURN || key == '0' || key == VK_NUMPAD0)) SetSizing(ImageSizing::Auto);
+  else if (control && (key == VK_OEM_PLUS || key == VK_ADD)) view.ZoomBy(1.25);
+  else if (control && (key == VK_OEM_MINUS || key == VK_SUBTRACT)) view.ZoomBy(1 / 1.25);
+  else if (key == '0' || key == VK_NUMPAD0) SetSizing(ImageSizing::Fit);
+  else if (key == '1' || key == VK_NUMPAD1) SetSizing(ImageSizing::Actual);
+  else if (!control && (key == 'A' || key == 'D' || key == 'W' || key == 'S')) {
+    if (!view.Pannable()) return false;
+    view.Pan(key == 'A' ? -1 : key == 'D' ? 1 : 0, key == 'W' ? -1 : key == 'S' ? 1 : 0);
+  }
   else if (key == VK_OEM_PERIOD) StepFrame(false);
   else if (key == VK_OEM_COMMA) StepFrame(true);
   else if (key == VK_F5) Refresh();
@@ -721,8 +743,12 @@ HMENU MainWindow::BuildMenu(int index)
   case 1:
     item(FullscreenCommand, L"&Fullscreen\tF11");
     if (product.images) {
-      item(FitCommand, L"&Fit image\t0", image);
-      item(ActualSizeCommand, L"&Actual image size (1:1)\t1", image);
+      const bool zoomed = view.Zoomed();
+      item(AutoSizeCommand, L"A&uto size\tCtrl+Enter", image, !zoomed && settings.sizing == ImageSizing::Auto);
+      item(FitCommand, L"&Fit image\t0", image, !zoomed && settings.sizing == ImageSizing::Fit);
+      item(ActualSizeCommand, L"&Actual image size (1:1)\t1", image, !zoomed && settings.sizing == ImageSizing::Actual);
+      item(ZoomInCommand, L"Zoom &in\tCtrl++", image);
+      item(ZoomOutCommand, L"Zoom &out\tCtrl+-", image);
     }
     item(InfoCommand, L"File &information\tI");
     separator();
@@ -759,6 +785,8 @@ HMENU MainWindow::BuildMenu(int index)
     break;
   }
   default:
+    item(HelpCommand, L"&Help Topics\tF1");
+    separator();
     item(AboutCommand, (L"&About " + std::wstring(product.name)).c_str());
     break;
   }
@@ -775,8 +803,11 @@ void MainWindow::Command(UINT id)
   case AssociationsCommand: RegisterAssociations(); break;
   case ExitCommand: Close(); break;
   case FullscreenCommand: ToggleFullscreen(); break;
-  case FitCommand: Fit(); break;
-  case ActualSizeCommand: ActualSize(); break;
+  case AutoSizeCommand: SetSizing(ImageSizing::Auto); break;
+  case FitCommand: SetSizing(ImageSizing::Fit); break;
+  case ActualSizeCommand: SetSizing(ImageSizing::Actual); break;
+  case ZoomInCommand: view.ZoomBy(1.25); break;
+  case ZoomOutCommand: view.ZoomBy(1 / 1.25); break;
   case InfoCommand: ToggleInfo(); break;
   case RefreshCommand: Refresh(); break;
   case PlayPauseCommand: PlayPause(); break;
@@ -804,6 +835,7 @@ void MainWindow::Command(UINT id)
                                         : L"Software video decoding selected.");
     break;
   case DetectFormatsCommand: DetectFormats(); break;
+  case HelpCommand: ShowHelpTopics(hwnd); break;
   case AboutCommand: ShowAbout(hwnd); break;
   }
 }

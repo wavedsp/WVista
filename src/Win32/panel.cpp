@@ -396,6 +396,15 @@ void Panel::DrawWidget(Canvas& c, const Widget& w) const
   switch (w.type) {
   case WidgetType::Button: {
     const float face = isPressed ? 0.75f : opacity;
+    if (w.active) {
+      // A latched option button (the image sizing modes): pressed in.
+      TextStyle latched = text;
+      latched.semibold = true;
+      c.FillRound(r, 3, p.selection, face);
+      c.StrokeRound(r, 3, p.accentText, 1, face);
+      c.Text(w.text, r, latched, p.accentText, face);
+      break;
+    }
     c.FillRound(r, 3, isHot ? p.controlHover : p.surface, face);
     c.StrokeRound(r, 3, p.panelBorder, 1, face);
     c.Text(w.text, r, text, ToneColor(w.tone, p), face);

@@ -74,6 +74,8 @@ private:
   Task ResumeFolder();
   Task OpenMedia(std::wstring path, bool paused = false, double position = 0);
   Task Prefetch(std::wstring path, int width, int height, bool actualSize, CancelToken token);
+  void LoadDetail();
+  Task Detail(std::wstring path, int width, int height, bool full, CancelToken token);
   Task LoadMetadata(std::wstring path, CancelToken token);
   Task SwitchTab(int index);
   void SelectFolderEntry(const std::wstring& path, bool directory);
@@ -103,8 +105,8 @@ private:
   void MoveVideo(bool backwards);
   void ClickVideo();
   void HandleInput(const std::wstring& action);
-  void Fit();
-  void ActualSize();
+  void SetSizing(ImageSizing sizing);
+  void UpdateSizingControls();
   void SetVolume(double volume);
   void ToggleMute();
   void ShowModeMenu();
@@ -166,6 +168,8 @@ private:
   CancelToken prefetchToken = NewCancelToken();
   CancelToken metadataToken = NewCancelToken();
   std::optional<std::wstring> prefetchKey;
+  // The sharper frame requested for the current zoom, so it loads once.
+  std::optional<std::wstring> detailKey;
   std::optional<FolderView> folder;
   std::shared_ptr<const ImageFrame> currentImage;
   std::optional<std::wstring> currentPath;

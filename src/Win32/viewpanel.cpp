@@ -5,9 +5,12 @@
  *  FILE:      viewpanel.cpp
  *
  *  PURPOSE:   Paints the message and the image with Direct2D and hosts
- *             the video child window. In actual-size mode the bitmap is
- *             drawn at one bitmap pixel per device pixel, centred while
- *             it fits and scrollable otherwise, like 1.x's ScrollViewer.
+ *             the video child window. The image is shown at a scale in
+ *             screen pixels per original image pixel: 1 for 1:1, the
+ *             fitted scale for Fit, the smaller of the two for Auto, or
+ *             the zoom set with Ctrl+wheel. It is centred while it fits
+ *             and can be scrolled, dragged and moved otherwise, like
+ *             1.x's ScrollViewer.
  *
  *  Update:    2026.11 Native Win32 port (2.0.0)
  *
@@ -27,6 +30,10 @@ namespace {
 constexpr wchar_t VideoClass[] = L"WVistaVideo";
 // WPF's ScrollViewer moves 3 lines of 16 DIPs per wheel notch.
 constexpr float WheelStep = 48;
+// Ctrl+wheel zooms by this factor per notch; beyond 4x pixels are drawn square.
+constexpr double ZoomStep = 1.25;
+constexpr double MaxZoom = 32;
+constexpr float SharpZoom = 4;
 
 // libmpv's embedded window answers WM_NCHITTEST with HTTRANSPARENT, so mouse
 // buttons over the video land here; the view panel interprets them.
@@ -96,18 +103,33 @@ void ViewPanel::SetImageVisible(bool visible)
   Invalidate();
 }
 
-void ViewPanel::SetImage(std::shared_ptr<const ImageFrame> frame, bool actualSize)
+void ViewPanel::SetImage(std::shared_ptr<const ImageFrame> frame, ImageSizing mode)
 {
   const bool changed = frame != image;
+  const bool reset = changed || zoom || mode != sizing;
   image = std::move(frame);
-  actual = actualSize;
+  sizing = mode;
+  zoom.reset();
   if (changed) {
     uploaded.reset();
     fitted.reset();
-    scrollX = scrollY = 0;
   }
+  if (reset) scrollX = scrollY = 0;
   UpdateScrollbars();
   Invalidate();
+  ScaleChanged();
+}
+
+void ViewPanel::SetDetail(std::shared_ptr<const ImageFrame> frame)
+{
+  if (!image || !frame || frame == image) return;
+  // The scale is kept per original pixel, so the view stays where it was.
+  image = std::move(frame);
+  uploaded.reset();
+  fitted.reset();
+  UpdateScrollbars();
+  Invalidate();
+  ScaleChanged();
 }
 
 void ViewPanel::SetVideoVisible(bool visible)
@@ -121,12 +143,113 @@ void ViewPanel::OnLayout()
   RECT client{};
   GetClientRect(hwnd, &client);
   SetWindowPos(video, nullptr, 0, 0, client.right, client.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+  ScaleChanged();
+}
+
+void ViewPanel::ScaleChanged()
+{
+  if (onScaleChanged) onScaleChanged();
+}
+
+SIZE ViewPanel::OuterSize() const
+{
+  RECT window{};
+  GetWindowRect(hwnd, &window);
+  return { window.right - window.left, window.bottom - window.top };
+}
+
+double ViewPanel::FitScale() const
+{
+  if (!image || image->width <= 0 || image->height <= 0) return 1;
+  const SIZE outer = OuterSize();
+  return std::max(1e-6, std::min(static_cast<double>(outer.cx) / image->width, static_cast<double>(outer.cy) / image->height));
+}
+
+double ViewPanel::DisplayScale() const
+{
+  if (!image || image->width <= 0 || image->height <= 0) return 1;
+  if (zoom) return *zoom;
+  switch (sizing) {
+  case ImageSizing::Actual: return static_cast<double>(image->pixelWidth) / image->width;
+  case ImageSizing::Fit: return FitScale();
+  default: return std::min(FitScale(), 1.0);
+  }
+}
+
+SIZE ViewPanel::DisplaySize() const
+{
+  if (!image || image->pixelWidth <= 0 || image->pixelHeight <= 0) return {};
+  if (!zoom && sizing == ImageSizing::Actual) return { image->pixelWidth, image->pixelHeight };
+  const double scale = DisplayScale();
+  const int w = image->width > 0 ? image->width : image->pixelWidth;
+  const int h = image->height > 0 ? image->height : image->pixelHeight;
+  return { std::max(1L, std::lround(w * scale)), std::max(1L, std::lround(h * scale)) };
+}
+
+bool ViewPanel::NeedsDetail() const
+{
+  return image && zoom && image->width > 0 && *zoom > static_cast<double>(image->pixelWidth) / image->width * 1.001;
+}
+
+bool ViewPanel::Pannable() const
+{
+  if (!Scrolling()) return false;
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  const SIZE shown = DisplaySize();
+  return shown.cx > client.right || shown.cy > client.bottom;
+}
+
+/*****************************************************************************
+ * ViewPanel::ZoomBy
+ *
+ * Zooms between a quarter of the smaller of Fit and 1:1 and 3200 %,
+ * stopping at 100 % and at the fitted size on the way through so both are
+ * easy to land on. The image point under the anchor stays under it.
+ *
+ *****************************************************************************/
+void ViewPanel::ZoomBy(double factor, std::optional<POINT> anchor)
+{
+  if (!imageVisible || !image || image->width <= 0 || image->height <= 0) return;
+  const double before = DisplayScale();
+  const double fit = FitScale();
+  double after = std::clamp(before * factor, std::min(fit, 1.0) / 4, std::max(MaxZoom, fit));
+  double nearest = after;
+  for (const double stop : { 1.0, fit }) {
+    const bool crossed = (before < stop && after > stop) || (before > stop && after < stop);
+    if (crossed && std::abs(std::log(stop / before)) < std::abs(std::log(nearest / before))) nearest = stop;
+  }
+  after = nearest;
+  if (std::abs(after - before) < before * 1e-9) return;
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  const POINT at = anchor.value_or(POINT{ client.right / 2, client.bottom / 2 });
+  const RectF shown = ImageRect();
+  const float s = Scale();
+  const double u = (at.x - shown.left * s) / before;
+  const double v = (at.y - shown.top * s) / before;
+  zoom = after;
+  scrollX = static_cast<int>(std::lround(u * after - at.x));
+  scrollY = static_cast<int>(std::lround(v * after - at.y));
+  UpdateScrollbars();
+  Invalidate();
+  ScaleChanged();
+}
+
+void ViewPanel::Pan(int dx, int dy)
+{
+  if (!Pannable()) return;
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  const int least = static_cast<int>(48 * Scale());
+  ScrollTo(scrollX + dx * std::max(least, static_cast<int>(client.right / 10)),
+    scrollY + dy * std::max(least, static_cast<int>(client.bottom / 10)));
 }
 
 /*****************************************************************************
  * ViewPanel::UpdateScrollbars
  *
- * Scrollbars exist only for an actual-size image larger than the view.
+ * Scrollbars exist only for a 1:1 or zoomed image larger than the view.
  * Showing one bar shrinks the other dimension, so the check runs twice
  * the way ScrollViewer settles its Auto bars.
  *
@@ -134,37 +257,34 @@ void ViewPanel::OnLayout()
 void ViewPanel::UpdateScrollbars()
 {
   if (!hwnd) return;
-  const bool scrollable = imageVisible && image && actual;
-  if (!scrollable) {
+  if (!Scrolling()) {
     scrollX = scrollY = 0;
     ShowScrollBar(hwnd, SB_BOTH, FALSE);
     return;
   }
-  RECT window{};
-  GetWindowRect(hwnd, &window);
+  const SIZE shown = DisplaySize();
   const UINT dpi = GetDpiForWindow(hwnd);
   const int barWidth = GetSystemMetricsForDpi(SM_CXVSCROLL, dpi);
   const int barHeight = GetSystemMetricsForDpi(SM_CYHSCROLL, dpi);
-  const int outerWidth = window.right - window.left;
-  const int outerHeight = window.bottom - window.top;
-  bool horizontal = image->pixelWidth > outerWidth;
-  bool vertical = image->pixelHeight > outerHeight - (horizontal ? barHeight : 0);
-  horizontal = image->pixelWidth > outerWidth - (vertical ? barWidth : 0);
-  const int viewWidth = outerWidth - (vertical ? barWidth : 0);
-  const int viewHeight = outerHeight - (horizontal ? barHeight : 0);
-  scrollX = horizontal ? std::clamp(scrollX, 0, image->pixelWidth - viewWidth) : 0;
-  scrollY = vertical ? std::clamp(scrollY, 0, image->pixelHeight - viewHeight) : 0;
+  const SIZE outer = OuterSize();
+  bool horizontal = shown.cx > outer.cx;
+  bool vertical = shown.cy > outer.cy - (horizontal ? barHeight : 0);
+  horizontal = shown.cx > outer.cx - (vertical ? barWidth : 0);
+  const int viewWidth = outer.cx - (vertical ? barWidth : 0);
+  const int viewHeight = outer.cy - (horizontal ? barHeight : 0);
+  scrollX = horizontal ? std::clamp(scrollX, 0, static_cast<int>(shown.cx) - viewWidth) : 0;
+  scrollY = vertical ? std::clamp(scrollY, 0, static_cast<int>(shown.cy) - viewHeight) : 0;
   ShowScrollBar(hwnd, SB_HORZ, horizontal);
   ShowScrollBar(hwnd, SB_VERT, vertical);
   SCROLLINFO info{ sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS };
   if (horizontal) {
-    info.nMax = image->pixelWidth - 1;
+    info.nMax = shown.cx - 1;
     info.nPage = static_cast<UINT>(viewWidth);
     info.nPos = scrollX;
     SetScrollInfo(hwnd, SB_HORZ, &info, TRUE);
   }
   if (vertical) {
-    info.nMax = image->pixelHeight - 1;
+    info.nMax = shown.cy - 1;
     info.nPage = static_cast<UINT>(viewHeight);
     info.nPos = scrollY;
     SetScrollInfo(hwnd, SB_VERT, &info, TRUE);
@@ -200,24 +320,18 @@ void ViewPanel::HandleScroll(int bar, WPARAM wParam)
   else ScrollTo(scrollX, position);
 }
 
+// In DIPs, on whole device pixels: centred along a direction it fits in,
+// otherwise scrolled.
 RectF ViewPanel::ImageRect() const
 {
-  if (!image || image->pixelWidth <= 0 || image->pixelHeight <= 0) return {};
+  const SIZE shown = DisplaySize();
+  if (shown.cx <= 0 || shown.cy <= 0) return {};
   const float s = Scale();
-  if (actual) {
-    const float w = image->pixelWidth / s;
-    const float h = image->pixelHeight / s;
-    const float left = w <= width ? std::round((width - w) / 2 * s) / s : -scrollX / s;
-    const float top = h <= height ? std::round((height - h) / 2 * s) / s : -scrollY / s;
-    return { left, top, left + w, top + h };
-  }
-  // Stretch="Uniform" scales up as well as down.
-  const float ratio = std::min(width / image->pixelWidth, height / image->pixelHeight);
-  const float w = image->pixelWidth * ratio;
-  const float h = image->pixelHeight * ratio;
-  const float left = (width - w) / 2;
-  const float top = (height - h) / 2;
-  return { left, top, left + w, top + h };
+  RECT client{};
+  GetClientRect(hwnd, &client);
+  const int left = shown.cx <= client.right ? (client.right - shown.cx) / 2 : -scrollX;
+  const int top = shown.cy <= client.bottom ? (client.bottom - shown.cy) / 2 : -scrollY;
+  return { left / s, top / s, (left + shown.cx) / s, (top + shown.cy) / s };
 }
 
 void ViewPanel::OnPaint(Canvas& c)
@@ -234,40 +348,40 @@ void ViewPanel::OnPaint(Canvas& c)
   }
   if (!imageVisible || !image) return;
   const RectF dest = ImageRect();
+  const SIZE pixels = DisplaySize();
   c.PushClip({ 0, 0, width, height });
-  if (actual) {
+  const bool exact = pixels.cx == image->pixelWidth && pixels.cy == image->pixelHeight;
+  const float s = Scale();
+  // Resampled once on the CPU while the whole image is on screen; a zoomed
+  // view larger than the window is scaled by Direct2D as it is drawn.
+  const bool resample = !exact && (!zoom || (pixels.cx <= width * s + 1 && pixels.cy <= height * s + 1 && pixels.cx < image->pixelWidth));
+  if (exact) {
     const std::shared_ptr<DeviceImage> device = Uploaded(c);
-    if (device) c.DrawImage(*device, c.Snap(dest), false);
+    if (device) c.DrawImage(*device, dest, false);
   }
-  else {
-    // Snapped to device pixels so the resampled bitmap is copied 1:1.
-    const RectF placed = c.Snap(dest);
-    const float s = Scale();
-    const SIZE pixels{ std::lround(placed.Width() * s), std::lround(placed.Height() * s) };
-    const bool exact = pixels.cx == image->pixelWidth && pixels.cy == image->pixelHeight;
-    if (exact) {
-      const std::shared_ptr<DeviceImage> device = Uploaded(c);
-      if (device) c.DrawImage(*device, placed, false);
+  else if (resample) {
+    const bool stale = !fitted || fitted->generation != c.Generation() || fittedSize.cx != pixels.cx || fittedSize.cy != pixels.cy;
+    if (stale) {
+      fitted.reset();
+      const std::shared_ptr<const ImageFrame> scaled = ScaleForDisplay(*image, pixels.cx, pixels.cy);
+      if (scaled) {
+        fitted = TryUpload(c, *scaled);
+        fittedSize = pixels;
+      }
+    }
+    if (fitted) {
+      c.DrawImage(*fitted, dest, false);
     }
     else {
-      const bool stale = !fitted || fitted->generation != c.Generation() || fittedSize.cx != pixels.cx || fittedSize.cy != pixels.cy;
-      if (stale) {
-        fitted.reset();
-        const std::shared_ptr<const ImageFrame> scaled = pixels.cx > 0 && pixels.cy > 0 ? ScaleForDisplay(*image, pixels.cx, pixels.cy) : nullptr;
-        if (scaled) {
-          fitted = TryUpload(c, *scaled);
-          fittedSize = pixels;
-        }
-      }
-      if (fitted) {
-        c.DrawImage(*fitted, placed, false);
-      }
-      else {
-        // Resampling failed: let Direct2D scale the decoded bitmap instead.
-        const std::shared_ptr<DeviceImage> device = Uploaded(c);
-        if (device) c.DrawImage(*device, dest, true);
-      }
+      // Resampling failed: let Direct2D scale the decoded bitmap instead.
+      const std::shared_ptr<DeviceImage> device = Uploaded(c);
+      if (device) c.DrawImage(*device, dest, true);
     }
+  }
+  else {
+    const std::shared_ptr<DeviceImage> device = Uploaded(c);
+    const float magnification = static_cast<float>(pixels.cx) / image->pixelWidth;
+    if (device) c.DrawImage(*device, dest, magnification < SharpZoom);
   }
   c.PopClip();
 }
@@ -289,7 +403,7 @@ std::shared_ptr<DeviceImage> ViewPanel::TryUpload(Canvas& c, const ImageFrame& f
     return nullptr;
   }
 }
-bool ViewPanel::OnMessage(UINT msg, WPARAM wParam, LPARAM, LRESULT& result)
+bool ViewPanel::OnMessage(UINT msg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
   switch (msg) {
   case WM_HSCROLL:
@@ -301,24 +415,73 @@ bool ViewPanel::OnMessage(UINT msg, WPARAM wParam, LPARAM, LRESULT& result)
     result = 0;
     return true;
   case WM_MOUSEWHEEL: {
-    if (!(imageVisible && image && actual)) return false;
-    const int notches = GET_WHEEL_DELTA_WPARAM(wParam) / WHEEL_DELTA;
-    ScrollTo(scrollX, scrollY - static_cast<int>(notches * WheelStep * Scale()));
+    if (!(imageVisible && image)) return false;
+    const double notches = static_cast<double>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;
+    // Ctrl+wheel, and a touchpad pinch, which arrives as one.
+    if (GET_KEYSTATE_WPARAM(wParam) & MK_CONTROL) {
+      POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+      ScreenToClient(hwnd, &at);
+      ZoomBy(std::pow(ZoomStep, notches), at);
+      result = 0;
+      return true;
+    }
+    if (!Scrolling()) return false;
+    const int step = static_cast<int>(std::lround(notches * WheelStep * Scale()));
+    if (GET_KEYSTATE_WPARAM(wParam) & MK_SHIFT) ScrollTo(scrollX - step, scrollY);
+    else ScrollTo(scrollX, scrollY - step);
     result = 0;
     return true;
   }
-  case WM_LBUTTONDOWN:
-    pressed = true;
+  case WM_MOUSEHWHEEL: {
+    if (!Scrolling()) return false;
+    const double notches = static_cast<double>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;
+    ScrollTo(scrollX + static_cast<int>(std::lround(notches * WheelStep * Scale())), scrollY);
     result = 0;
     return true;
+  }
+  case WM_SETCURSOR:
+    if (LOWORD(lParam) != HTCLIENT || !Pannable()) return false;
+    SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+    result = TRUE;
+    return true;
+  case WM_LBUTTONDOWN:
+    pressed = true;
+    dragMoved = false;
+    dragging = Pannable();
+    if (dragging) {
+      dragStart = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+      dragScroll = { scrollX, scrollY };
+      SetCapture(hwnd);
+    }
+    result = 0;
+    return true;
+  case WM_MOUSEMOVE: {
+    if (!dragging || GetCapture() != hwnd) return false;
+    const int dx = GET_X_LPARAM(lParam) - dragStart.x;
+    const int dy = GET_Y_LPARAM(lParam) - dragStart.y;
+    // A press that barely moves is still a click.
+    if (!dragMoved && std::abs(dx) < GetSystemMetrics(SM_CXDRAG) && std::abs(dy) < GetSystemMetrics(SM_CYDRAG)) return false;
+    dragMoved = true;
+    ScrollTo(dragScroll.x - dx, dragScroll.y - dy);
+    result = 0;
+    return true;
+  }
+  case WM_CAPTURECHANGED:
+    dragging = false;
+    return false;
   case WM_LBUTTONDBLCLK:
     pressed = true;
     doubleClick = true;
     result = 0;
     return true;
   case WM_LBUTTONUP: {
+    const bool dragged = dragging && dragMoved;
+    if (dragging) {
+      dragging = false;
+      ReleaseCapture();
+    }
     const int clicks = doubleClick ? 2 : 1;
-    const bool click = pressed;
+    const bool click = pressed && !dragged;
     doubleClick = false;
     pressed = false;
     if (click && imageVisible && onImageClick) onImageClick(clicks);

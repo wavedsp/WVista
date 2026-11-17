@@ -51,6 +51,7 @@ add_library(wvista_ui STATIC
   src/Win32/menubar.cpp
   src/Win32/mainwindow.cpp
   src/Win32/about.cpp
+  src/Win32/helpwindow.cpp
   src/Win32/associations.cpp
 )
 target_link_libraries(wvista_ui PUBLIC wvista_core comctl32 comdlg32 shell32 dwmapi uxtheme d2d1 dwrite wtsapi32)

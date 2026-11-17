@@ -521,6 +521,9 @@ ViewerSettings SettingsStore::Deserialize(const std::string& utf8, const std::ws
   bool imageTabsNull = false, videoTabsNull = false, imageTabsLong = false, videoTabsLong = false;
   bool badMemory = false;
   int theme = 0, accent = 0, kind = 0, mode = 1;
+  // ImageSizing replaced ActualSize, which is still written for older versions.
+  std::optional<int> sizing;
+  bool actualSize = false;
   auto readTabs = [&](const json::Value& value, const std::wstring& name,
     std::array<std::optional<std::wstring>, FolderTabCount>& tabs, bool& isNull, bool& tooLong) {
     tabs = {};
@@ -538,7 +541,8 @@ ViewerSettings SettingsStore::Deserialize(const std::string& utf8, const std::ws
     else if (key == L"Kind") kind = ReadInt(value, key);
     else if (key == L"Position") s.position = ReadDouble(value, key);
     else if (key == L"InfoExpanded") s.infoExpanded = ReadBool(value, key);
-    else if (key == L"ActualSize") s.actualSize = ReadBool(value, key);
+    else if (key == L"ActualSize") actualSize = ReadBool(value, key);
+    else if (key == L"ImageSizing") sizing = ReadInt(value, key);
     else if (key == L"SidebarWidth") s.sidebarWidth = ReadDouble(value, key);
     else if (key == L"Volume") s.volume = ReadDouble(value, key);
     else if (key == L"Muted") s.muted = ReadBool(value, key);
@@ -587,6 +591,8 @@ ViewerSettings SettingsStore::Deserialize(const std::string& utf8, const std::ws
   s.accent = static_cast<AccentScheme>(accent);
   s.kind = static_cast<MediaKind>(kind);
   s.mode = static_cast<PlaybackMode>(mode);
+  s.sizing = sizing && *sizing >= 0 && *sizing <= 2 ? static_cast<ImageSizing>(*sizing)
+    : actualSize ? ImageSizing::Actual : ImageSizing::Auto;
   s.volume = std::clamp(s.volume, 0.0, MaxVolume);
   s.position = std::max(0.0, s.position);
   s.sidebarWidth = std::clamp(s.sidebarWidth, 170.0, 480.0);
@@ -641,7 +647,8 @@ std::string SettingsStore::Serialize(const ViewerSettings& s)
   w.Name(L"Kind"); w.Integer(static_cast<int>(s.kind));
   w.Name(L"Position"); w.Number(s.position);
   w.Name(L"InfoExpanded"); w.Bool(s.infoExpanded);
-  w.Name(L"ActualSize"); w.Bool(s.actualSize);
+  w.Name(L"ActualSize"); w.Bool(s.sizing == ImageSizing::Actual);
+  w.Name(L"ImageSizing"); w.Integer(static_cast<int>(s.sizing));
   w.Name(L"SidebarWidth"); w.Number(s.sidebarWidth);
   w.Name(L"Volume"); w.Number(s.volume);
   w.Name(L"Muted"); w.Bool(s.muted);

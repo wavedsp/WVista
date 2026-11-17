@@ -33,6 +33,8 @@ constexpr float SliderRow = 24;       // Slider MinHeight
 constexpr float ExpanderHeader = 42;
 constexpr float ExpanderPadding = 12;
 constexpr float OptionsWidth = 32 + 120 + 38 + 125 + 12 + 32;
+// The image scale beside the sizing buttons; fits "3200 %".
+constexpr float ZoomWidth = 54;
 // WinIPV's "image / count" text, in place of the volume group; fits "99999 / 99999".
 constexpr float CounterWidth = 120;
 
@@ -75,8 +77,11 @@ HWND ControlsPanel::Create(HWND parent, bool images, bool videos)
     widget->tooltip = tip;
     return widget;
   };
+  autoSize = button(L"Auto", L"Images only: 1:1 while the image fits the view, otherwise fit it (Ctrl+Enter)");
   actualSize = button(L"1:1", L"Images only: one image pixel per screen pixel (1)");
-  fit = button(L"Fit", L"Images only: fit the entire image in the view (0)");
+  fit = button(L"Fit", L"Images only: fit the entire image in the view, enlarging a small one (0)");
+  zoomRegion = &Add(WidgetType::Region);
+  zoomRegion->tooltip = L"Image scale. Ctrl+wheel or Ctrl+Plus / Minus zooms; drag the image or press W, A, S, D to move it";
   subtitles = button(L"CC", L"No subtitles available");
   subtitles->enabled = false;
   subtitles->tone = Tone::Muted;
@@ -91,7 +96,7 @@ HWND ControlsPanel::Create(HWND parent, bool images, bool videos)
   mode->tooltip = L"Folder playback order";
   fullscreen = transport(0xE740, L"Fullscreen (F11); Esc returns to the main window");
   for (Widget* widget : { position, back, forward, subtitles, tracks, mute, volume }) widget->visible = videos;
-  for (Widget* widget : { actualSize, fit }) widget->visible = images;
+  for (Widget* widget : { autoSize, actualSize, fit, zoomRegion }) widget->visible = images;
   if (!images || !videos) play->tooltip = images ? L"Play / pause image slideshow" : L"Play / pause video";
   grid.Create(hwnd);
   return hwnd;
@@ -176,6 +181,13 @@ void ControlsPanel::SetTime(const std::wstring& text)
 {
   if (text == time) return;
   time = text;
+  Invalidate();
+}
+
+void ControlsPanel::SetZoomText(const std::wstring& text)
+{
+  if (text == zoomText) return;
+  zoomText = text;
   Invalidate();
 }
 
@@ -280,7 +292,7 @@ float ControlsPanel::Arrange(float w, bool apply) const
 
   // Transport row, and the playback options either beside it or below.
   float textButtons = 0;
-  if (imageControls) textButtons += TextButtonWidth(L"1:1", 7) + TextButtonWidth(L"Fit", 7) + 2 * 6;
+  if (imageControls) textButtons += TextButtonWidth(L"Auto", 7) + TextButtonWidth(L"1:1", 7) + TextButtonWidth(L"Fit", 7) + 3 * 6 + ZoomWidth;
   if (videoControls) textButtons += TextButtonWidth(L"CC", 6) + 6;
   // previous, stop, play, next; videos add back, forward and the track menu.
   const float transportWidth = (videoControls ? 7 : 4) * 32 + textButtons;
@@ -302,8 +314,12 @@ float ControlsPanel::Arrange(float w, bool apply) const
       if (widget->visible) compact(widget, y, rowHeight);
     }
     if (imageControls) {
+      text(autoSize, 7, y, rowHeight);
       text(actualSize, 7, y, rowHeight);
       text(fit, 7, y, rowHeight);
+      zoomRect = { x, y, x + ZoomWidth, y + rowHeight };
+      zoomRegion->rect = zoomRect;
+      x += ZoomWidth;
     }
     if (videoControls) {
       text(subtitles, 6, y, rowHeight);
@@ -358,6 +374,11 @@ void ControlsPanel::OnPaint(Canvas& c)
   TextStyle mono{ TextFont::Mono, 13 };
   mono.align = DWRITE_TEXT_ALIGNMENT_TRAILING;
   c.Text(time, timeRect, mono, p.text);
+  if (imageControls) {
+    TextStyle scale;
+    scale.align = DWRITE_TEXT_ALIGNMENT_CENTER;
+    c.Text(zoomText, zoomRect, scale, p.muted);
+  }
   if (videoControls) {
     TextStyle percent;
     percent.align = DWRITE_TEXT_ALIGNMENT_TRAILING;

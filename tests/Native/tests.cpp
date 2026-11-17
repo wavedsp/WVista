@@ -304,11 +304,15 @@ void TestSettingsAndAssociations()
   settings.lastFile = Path(L"image1.png");
   settings.position = 1.25;
   settings.infoExpanded = true;
-  settings.actualSize = true;
+  settings.sizing = ImageSizing::Fit;
   store.Save(settings);
   ViewerSettings loaded = store.Load();
-  Check(loaded.lastFile == settings.lastFile && loaded.infoExpanded && loaded.actualSize && loaded.position == 1.25,
+  Check(loaded.lastFile == settings.lastFile && loaded.infoExpanded && loaded.sizing == ImageSizing::Fit && loaded.position == 1.25,
     L"Last view persists atomically");
+  Check(ViewerSettings{}.sizing == ImageSizing::Auto, L"Images open in Auto size by default");
+  Check(SettingsStore::Deserialize("{\"ActualSize\": true}", L"legacy").sizing == ImageSizing::Actual &&
+    SettingsStore::Deserialize("{\"ActualSize\": false}", L"legacy").sizing == ImageSizing::Auto,
+    L"An older ActualSize setting maps to 1:1 or Auto");
   std::vector<std::thread> writers;
   for (int i = 0; i < 10; ++i) {
     writers.emplace_back([&store, i] {

@@ -39,6 +39,8 @@ public:
   Widget* play = nullptr;
   Widget* forward = nullptr;
   Widget* next = nullptr;
+  // The image sizing modes; the current one is shown pressed (active).
+  Widget* autoSize = nullptr;
   Widget* actualSize = nullptr;
   Widget* fit = nullptr;
   Widget* subtitles = nullptr;
@@ -58,6 +60,8 @@ public:
   void SetMetadataStatus(const std::wstring& text);
   void SetTime(const std::wstring& text);
   void SetSubtitlesOn(bool on);
+  // The image scale shown beside the sizing buttons, such as "37 %"; empty hides it.
+  void SetZoomText(const std::wstring& text);
   void ThemeChanged() override;
   // Repaint and re-read the hovered tooltip after widget fields were changed directly.
   void Refresh();
@@ -78,10 +82,12 @@ private:
   bool infoExpanded = false;
   bool imageControls = true;
   bool videoControls = true;
+  std::wstring zoomText;
   Widget* headingRegion = nullptr;
+  Widget* zoomRegion = nullptr;
   Widget* infoRegions[4]{};
   // Positions computed by Arrange for OnPaint.
-  mutable RectF headingRect, stateRect, lineRects[4], statusRect, timeRect, percentRect, gridRect;
+  mutable RectF headingRect, stateRect, lineRects[4], statusRect, timeRect, percentRect, gridRect, zoomRect;
   mutable bool gridVisible = false;
 };
 

@@ -18,4 +18,7 @@ namespace wvista {
 
 void ShowAbout(HWND owner);
 
+// The Help Topics window for the current product.
+void ShowHelpTopics(HWND owner);
+
 } // namespace wvista
