@@ -15,6 +15,8 @@ Its independently licensed dependencies are not relicensed as MIT.
    Binary provider: zhongfly/mpv-winbuild, 2026-10-18-6a262d11f6.
    Complete source, build recipe and workflow URLs, and archive SHA-256,
    are recorded in native-dependencies.json.
+   The ARM64 build (bin-arm64) ships the same provider's aarch64 LGPL build
+   2026-12-17-af46702b05 (mpvArm64 in native-dependencies.json).
 
 2. FFmpeg in libmpv
    FFmpeg N-127652-gffb15c94c is statically linked into the selected LGPL DLL.
@@ -36,12 +38,16 @@ Its independently licensed dependencies are not relicensed as MIT.
    Build recipe: https://github.com/ImageMagick/ImageMagick-Windows
    The imagemagick folder also carries Microsoft's redistributable VC++
    runtime DLLs that the ImageMagick build requires.
+   The ARM64 build ships the matching official Q16-HDRI arm64 DLL build.
    WVista 1.x used Magick.NET; it is not part of WVista 2.x.
 4. Vulkan loader 1.4.363.0
    App-local vulkan-1.dll from LunarG's official x64 runtime-components archive.
    This is a load-time dependency of libmpv, not the chosen rendering API.
    See VulkanRT-License.txt, containing the upstream notices/terms.
    Source/archive references and SHA-256 are in native-dependencies.json.
+   The ARM64 vulkan-1.dll is built unmodified from the Khronos Vulkan-Loader
+   v1.4.363 source (Apache-2.0, see Vulkan-Loader-LICENSE.txt), because
+   LunarG publishes no ARM64 runtime archive.
 
 5. Microsoft Windows components
    WVista 2.x is a native application and ships no .NET runtime. It uses

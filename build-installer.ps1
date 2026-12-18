@@ -4,17 +4,32 @@ param(
     [string]$ProductKey = 'WaveDSP.Vista',
     [string]$ProductName = 'WaveDSP Vista',
     [string]$ShortcutPrefix = 'WaveDSP',
+    [ValidateSet('x64', 'ARM64')]
+    [string]$Architecture = 'x64',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if (-not $SkipBuild) { & (Join-Path $PSScriptRoot 'build.ps1') -Publish }
-$published = Join-Path $PSScriptRoot 'bin'
+# The x64 installer packages bin\, the ARM64 one bin-arm64\.
+$arch = $Architecture.ToLowerInvariant()
+if (-not $SkipBuild) {
+    if ($Architecture -eq 'x64') { & (Join-Path $PSScriptRoot 'build.ps1') -Publish -NoArm64 }
+    else { & (Join-Path $PSScriptRoot 'build.ps1') -Publish }
+}
+$published = Join-Path $PSScriptRoot $(if ($Architecture -eq 'x64') { 'bin' } else { 'bin-arm64' })
 foreach ($name in @('wvista.exe','winipv.exe','winvmp.exe','libmpv-2.dll','vulkan-1.dll','imagemagick\CORE_RL_MagickCore_.dll','LICENSE')) {
     if (-not (Test-Path -LiteralPath (Join-Path $published $name))) { throw "WVista publish is incomplete: $name. Run build.ps1 -Publish." }
 }
 foreach ($name in @('wvista.dll','wvista.runtimeconfig.json','coreclr.dll','Magick.NET.Core.dll')) {
     if (Test-Path -LiteralPath (Join-Path $published $name)) { throw "bin still holds the .NET 1.x file $name. Run build.ps1 -Publish." }
+}
+# Every executable and DLL must match the installer's architecture (PE machine 0x8664 for x64, 0xAA64 for ARM64).
+$machine = if ($Architecture -eq 'x64') { 0x8664 } else { 0xAA64 }
+foreach ($binary in Get-ChildItem -LiteralPath $published -Recurse -File -Include *.exe, *.dll) {
+    $bytes = [IO.File]::ReadAllBytes($binary.FullName)
+    if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4) -ne $machine) {
+        throw "$($binary.FullName) is not an $Architecture binary. Run build.ps1 -Publish."
+    }
 }
 if ($ProductKey -notmatch '^[A-Za-z0-9._-]+$' -or $ProductName -notmatch '^[A-Za-z0-9 ._-]+$' -or $ShortcutPrefix -notmatch '^[A-Za-z0-9 ._-]+$') { throw 'Invalid installer product identity.' }
 $tools = Join-Path $PSScriptRoot 'artifacts\installer-tools'
@@ -129,11 +144,11 @@ try {
     [IO.File]::WriteAllLines((Join-Path $stage 'uninstall-files.nsh'), $remove, $encoding)
     [IO.File]::WriteAllLines((Join-Path $stage 'check-files.nsh'), $check, $encoding)
     [IO.File]::WriteAllLines((Join-Path $stage 'unregister-files.nsh'), $unregister, $encoding)
-    $setup = Join-Path $output "wavedsp-vista-setup-$Version-x64.exe"
-    & $CompilerPath /V2 "/DVERSION=$Version" "/DPAYLOAD=$stage" "/DOUTPUT_FILE=$setup" `
+    $setup = Join-Path $output "wavedsp-vista-setup-$Version-$arch.exe"
+    & $CompilerPath /V2 "/DVERSION=$Version" "/DARCH=$Architecture" "/DPAYLOAD=$stage" "/DOUTPUT_FILE=$setup" `
         "/DPRODUCT_KEY=$ProductKey" "/DPRODUCT_NAME=$ProductName" "/DSHORTCUT_PREFIX=$ShortcutPrefix" (Join-Path $PSScriptRoot 'installer\WaveDSPVista.nsi') | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'WaveDSP Vista installer compilation failed.' }
-    $manifest | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $output "wavedsp-vista-$Version-manifest.json") -Encoding utf8
+    $manifest | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $output $(if ($Architecture -eq 'x64') { "wavedsp-vista-$Version-manifest.json" } else { "wavedsp-vista-$Version-$arch-manifest.json" })) -Encoding utf8
     Write-Output $setup
 }
 finally { Remove-Item -LiteralPath $stage -Recurse -Force }

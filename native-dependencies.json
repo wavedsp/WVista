@@ -24,8 +24,36 @@
     "buildSource": "https://github.com/ImageMagick/ImageMagick-Windows",
     "license": "ImageMagick License; bundled delegate libraries keep their own licenses (NOTICE.txt)"
   },
-  "innoextract": {
-    "version": "1.9",
+  "mpvArm64": {
+    "version": "0.41.0-dev-af46702b05",
+    "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-17-af46702b05/mpv-dev-lgpl-aarch64-20261217-git-af46702b05.7z",
+    "sha256": "8d4c5872a61096f6164fde061c9b34f0832b054bda74647d89991a53dadd5cf4",
+    "source": "https://github.com/mpv-player/mpv/tree/af46702b05",
+    "license": "LGPL-2.1-or-later mpv; statically linked FFmpeg is LGPL-3.0-or-later"
+  },
+  "vulkanLoaderSource": {
+    "version": "1.4.363",
+    "url": "https://github.com/KhronosGroup/Vulkan-Loader/archive/refs/tags/v1.4.363.tar.gz",
+    "sha256": "cc520304a4d8de9a6a1699553d6090aef0c25f87ef6cbc16b7c84ebd99093264",
+    "purpose": "ARM64 only: LunarG publishes no ARM64 runtime, so vulkan-1.dll is built from this source.",
+    "license": "Apache-2.0"
+  },
+  "vulkanHeadersSource": {
+    "version": "1.4.363",
+    "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.363.tar.gz",
+    "sha256": "cbaf687d3c59b9666fe080e7f8396b6b4f4d344a768ee6b337c59852f4526b68",
+    "purpose": "Build input only: the headers the Vulkan loader is compiled against. Not redistributed."
+  },
+  "imageMagickArm64": {
+    "version": "7.1.2-35",
+    "variant": "Q16-HDRI arm64 DLL build",
+    "url": "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-35/ImageMagick-7.1.2-35-Q16-HDRI-arm64-dll.exe",
+    "sha256": "48fe6adc38237452c6453408b251df9d010e8379771139fce88cc30698fc9029",
+    "source": "https://github.com/ImageMagick/ImageMagick/tree/2eded79da7219d1af596e0eee4ba986ef14976a4",
+    "buildSource": "https://github.com/ImageMagick/ImageMagick-Windows",
+    "license": "ImageMagick License; bundled delegate libraries keep their own licenses (NOTICE.txt)"
+  },
+  "innoextract": {    "version": "1.9",
     "url": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip",
     "sha256": "6989342c9b026a00a72a38f23b62a8e6a22cc5de69805cf47d68ac2fec993065",
     "purpose": "Build tool only: unpacks the ImageMagick DLL setup without running it. Not redistributed."

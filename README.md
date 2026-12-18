@@ -6,7 +6,7 @@ separate licenses.
 
 ## Run
 
-Run `bin\wvista.exe` on x64 Windows 10/11. Keep the entire `bin` directory
+Run `bin\wvista.exe` on x64 Windows 10/11 (`bin-arm64\wvista.exe` on Windows on ARM). Keep the entire `bin` directory
 together; it is an application directory, not a single-file EXE.
 WVista 2.x is a native C++/Win32 application: it needs no .NET runtime, and it
 opens its window and first image in well under 100 ms. No VLC, FFmpeg
@@ -258,16 +258,23 @@ The 2.x application is the native C++20 source in `src\Win32` with native unit
 tests in `tests\Native`. The WPF/.NET 1.x source remains under `src\WVista` and
 `tests\WVista.Tests` for reference only; `build.ps1` no longer builds it.
 
-Use Visual Studio 2022 (or Build Tools) with the **Desktop development with
+Use Visual Studio 2022 or newer (or Build Tools) with the **Desktop development with
 C++** workload, including its CMake component, and 7-Zip (`7z.exe` on PATH).
-`build.ps1` locates MSVC and CMake through `vswhere` and builds a static-CRT
-Release x64 binary into `out` with warnings treated as errors:
+`build.ps1` locates MSVC and CMake through `vswhere`, uses the CMake generator for
+that Visual Studio and the newest installed MSVC with an x64 compiler (reconfiguring
+`out` from scratch when either changes; see `out\wvista-toolset.txt`), and builds a static-CRT
+Release x64 binary into `out` with warnings treated as errors. When the Visual Studio
+component **MSVC C++ ARM64/ARM64EC build tools** is installed it also builds native
+ARM64 binaries into `out-arm64` against the ARM64 dependencies in `native\arm64`
+(`-Publish` stages them in `bin-arm64`, same layout as `bin`; `-NoArm64` skips
+this, and `-Test` runs only the x64 tests because ARM64 code cannot run here):
 
 ```powershell
 Set-Location C:\projects\wavedsp\wvista
 .\build.ps1
 .\build.ps1 -Test -Publish
 .\build-installer.ps1 -SkipBuild
+.\build-installer.ps1 -SkipBuild -Architecture ARM64
 ```
 
 `-Publish` creates the `bin` application directory: `wvista.exe`, `winipv.exe`,
@@ -300,6 +307,13 @@ The app-local Vulkan loader is required by the selected libmpv build even
 though WVista uses D3D11, not Vulkan, for presentation. Updating a dependency
 requires updating its lock and notices.
 
+For ARM64, libmpv is zhongfly's `mpv-dev-lgpl-aarch64` build and ImageMagick its
+official Q16-HDRI arm64 DLL setup. LunarG publishes no ARM64 Vulkan runtime, so
+the ARM64 `vulkan-1.dll` is built from the pinned Khronos `Vulkan-Loader` and
+`Vulkan-Headers` source archives (static CRT, needs Python 3 on PATH for the
+loader's cross-compile step); its Apache-2.0 license is shipped as
+`licenses\Vulkan-Loader-LICENSE.txt`.
+
 Each archive is taken, in order, from the `artifacts\downloads` cache, from the
 folder named by the `WAVEDSP_DEPS_MIRROR` environment variable, or from its
 pinned URL, always checked against the pinned SHA-256. The upstream mpv build
@@ -316,7 +330,11 @@ skips unpacking when the archives are unchanged. Set `GITHUB_TOKEN` if the
 GitHub API rate limit is hit.
 
 Installer output:
-`artifacts\installer\wavedsp-vista-setup-2.0.0-x64.exe`.
+`artifacts\installer\wavedsp-vista-setup-2.0.0-x64.exe` from `bin`, or with
+`-Architecture ARM64` `artifacts\installer\wavedsp-vista-setup-2.0.0-arm64.exe` from
+`bin-arm64`. Each refuses to run on the other kind of Windows and checks that every
+packaged binary is of its architecture; both install the same product, so one
+replaces the other.
 It installs under `Program Files\wavedsp\WVista`, or
 `%LOCALAPPDATA%\Programs\wavedsp\WVista` for Only me, with **WaveDSP - WinIPV**
 and **WaveDSP - WinVMP** desktop shortcuts (matching WaveDSP Audio's **WaveDSP - WPlayer**)

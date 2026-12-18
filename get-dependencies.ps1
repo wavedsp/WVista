@@ -1,5 +1,10 @@
-param()
-# Provides libmpv, the Vulkan loader and ImageMagick in the git-ignored native folder.
+param(
+    [ValidateSet('x64', 'ARM64')]
+    [string]$Architecture = 'x64'
+)
+# Provides libmpv, the Vulkan loader and ImageMagick in the git-ignored native folder
+# (native\arm64 for -Architecture ARM64). LunarG publishes no ARM64 Vulkan runtime, so
+# the ARM64 vulkan-1.dll is built from the Khronos source with CMake, MSVC and Python.
 # Each archive comes from the download cache, the WAVEDSP_DEPS_MIRROR folder or its
 # pinned URL (all checked against the SHA-256 in native-dependencies.json). If a pinned
 # archive has disappeared upstream, the newest version is used with a warning, and if
@@ -8,33 +13,47 @@ param()
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-dependencies.json') -Raw | ConvertFrom-Json
-$native = Join-Path $PSScriptRoot 'native'
+$native = Join-Path $PSScriptRoot $(if ($Architecture -eq 'x64') { 'native' } else { 'native\arm64' })
 $cache = Join-Path $PSScriptRoot 'artifacts\downloads'
 . (Join-Path $PSScriptRoot 'download-helper.ps1')
 
-$mpv = Get-Dependency -Name 'mpv' -Entry $lock.mpv -Cache $cache -FileName { param($v) "libmpv-$v-lgpl.7z" } -Latest {
-    Get-GitHubReleaseAsset 'zhongfly/mpv-winbuild' '^mpv-dev-lgpl-x86_64-\d{8}-git-[0-9a-f]+\.7z$'
-}
-$vulkan = Get-Dependency -Name 'vulkanLoader' -Entry $lock.vulkanLoader -Cache $cache -FileName { param($v) "VulkanRT-X64-$v-Components.zip" } -Latest {
-    # The newest SDK version sometimes ships without a runtime zip, so a few are offered.
-    $versions = Invoke-RestMethod 'https://vulkan.lunarg.com/sdk/versions/windows.json' -UseBasicParsing -TimeoutSec 60
-    $versions | Select-Object -First 4 | ForEach-Object {
-        [pscustomobject]@{ Version = $_; Url = "https://sdk.lunarg.com/sdk/download/$_/windows/VulkanRT-X64-$_-Components.zip" }
+if ($Architecture -eq 'x64') {
+    $mpv = Get-Dependency -Name 'mpv' -Entry $lock.mpv -Cache $cache -FileName { param($v) "libmpv-$v-lgpl.7z" } -Latest {
+        Get-GitHubReleaseAsset 'zhongfly/mpv-winbuild' '^mpv-dev-lgpl-x86_64-\d{8}-git-[0-9a-f]+\.7z$'
     }
-}
-$magickSetup = Get-Dependency -Name 'imageMagick' -Entry $lock.imageMagick -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-x64-dll.exe" } -Latest {
-    Get-GitHubReleaseAsset 'ImageMagick/ImageMagick' '^ImageMagick-[\d.]+-\d+-Q16-HDRI-x64-dll\.exe$'
+    $vulkan = Get-Dependency -Name 'vulkanLoader' -Entry $lock.vulkanLoader -Cache $cache -FileName { param($v) "VulkanRT-X64-$v-Components.zip" } -Latest {
+        # The newest SDK version sometimes ships without a runtime zip, so a few are offered.
+        $versions = Invoke-RestMethod 'https://vulkan.lunarg.com/sdk/versions/windows.json' -UseBasicParsing -TimeoutSec 60
+        $versions | Select-Object -First 4 | ForEach-Object {
+            [pscustomobject]@{ Version = $_; Url = "https://sdk.lunarg.com/sdk/download/$_/windows/VulkanRT-X64-$_-Components.zip" }
+        }
+    }
+    $vulkanParts = @($vulkan)
+    $magickSetup = Get-Dependency -Name 'imageMagick' -Entry $lock.imageMagick -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-x64-dll.exe" } -Latest {
+        Get-GitHubReleaseAsset 'ImageMagick/ImageMagick' '^ImageMagick-[\d.]+-\d+-Q16-HDRI-x64-dll\.exe$'
+    }
+} else {
+    $mpv = Get-Dependency -Name 'mpvArm64' -Entry $lock.mpvArm64 -Cache $cache -FileName { param($v) "libmpv-$v-lgpl-aarch64.7z" } -Latest {
+        Get-GitHubReleaseAsset 'zhongfly/mpv-winbuild' '^mpv-dev-lgpl-aarch64-\d{8}-git-[0-9a-f]+\.7z$'
+    }
+    # The loader and the headers it is compiled against must be the same version, so neither falls back to a newer one.
+    $vulkan = Get-Dependency -Name 'vulkanLoaderSource' -Entry $lock.vulkanLoaderSource -Cache $cache -FileName { param($v) "Vulkan-Loader-$v.tar.gz" }
+    $vulkanHeaders = Get-Dependency -Name 'vulkanHeadersSource' -Entry $lock.vulkanHeadersSource -Cache $cache -FileName { param($v) "Vulkan-Headers-$v.tar.gz" }
+    $vulkanParts = @($vulkan, $vulkanHeaders)
+    $magickSetup = Get-Dependency -Name 'imageMagickArm64' -Entry $lock.imageMagickArm64 -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-arm64-dll.exe" } -Latest {
+        Get-GitHubReleaseAsset 'ImageMagick/ImageMagick' '^ImageMagick-[\d.]+-\d+-Q16-HDRI-arm64-dll\.exe$'
+    }
 }
 $inno = Get-Dependency -Name 'innoextract' -Entry $lock.innoextract -Cache $cache -FileName { param($v) "innoextract-$v-windows.zip" } -Latest {
     Get-GitHubReleaseAsset 'dscharrer/innoextract' '^innoextract-[\d.]+-windows\.zip$'
 }
 
-$stampText = (@($mpv, $vulkan, $magickSetup, $inno) | ForEach-Object { "$($_.Name) $($_.Version) $($_.Sha256)" }) -join '; '
+$stampText = ((@($mpv) + $vulkanParts + @($magickSetup, $inno) | ForEach-Object { "$($_.Name) $($_.Version) $($_.Sha256)" }) -join '; ') + "; $Architecture"
 $stamp = Join-Path $native 'dependency.stamp'
 $required = @('libmpv-2.dll', 'include\mpv\client.h', 'vulkan-1.dll', 'imagemagick\include\MagickCore\MagickCore.h', 'imagemagick\lib\CORE_RL_MagickCore_.lib')
 if ((Test-Path -LiteralPath $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq $stampText -and
     -not ($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $native $_)) })) {
-    Write-Output "libmpv $($mpv.Version) and ImageMagick $($magickSetup.Version) are ready."
+    Write-Output "libmpv $($mpv.Version) and ImageMagick $($magickSetup.Version) ($Architecture) are ready."
     return
 }
 Remove-Item -LiteralPath $stamp -Force -ErrorAction SilentlyContinue
@@ -54,16 +73,58 @@ if (-not (Test-Path -LiteralPath (Join-Path $native 'libmpv-2.dll'))) {
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [IO.Compression.ZipFile]::OpenRead($vulkan.Path)
-try {
-    $dll = $zip.Entries | Where-Object FullName -like '*/x64/vulkan-1.dll' | Select-Object -First 1
-    $license = $zip.Entries | Where-Object FullName -like '*/VulkanRT-License.txt' | Select-Object -First 1
-    if (-not $dll -or -not $license) { throw "The Vulkan runtime $($vulkan.Version) archive does not have x64/vulkan-1.dll and VulkanRT-License.txt." }
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($dll, (Join-Path $native 'vulkan-1.dll'), $true)
-    [IO.Compression.ZipFileExtensions]::ExtractToFile($license, (Join-Path $PSScriptRoot 'licenses\VulkanRT-License.txt'), $true)
+if ($Architecture -eq 'x64') {
+    $zip = [IO.Compression.ZipFile]::OpenRead($vulkan.Path)
+    try {
+        $dll = $zip.Entries | Where-Object FullName -like '*/x64/vulkan-1.dll' | Select-Object -First 1
+        $license = $zip.Entries | Where-Object FullName -like '*/VulkanRT-License.txt' | Select-Object -First 1
+        if (-not $dll -or -not $license) { throw "The Vulkan runtime $($vulkan.Version) archive does not have x64/vulkan-1.dll and VulkanRT-License.txt." }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($dll, (Join-Path $native 'vulkan-1.dll'), $true)
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($license, (Join-Path $PSScriptRoot 'licenses\VulkanRT-License.txt'), $true)
+    }
+    finally { $zip.Dispose() }
+} else {
+    . (Join-Path $PSScriptRoot 'vs-helper.ps1')
+    $msvc = Find-Msvc ARM64
+    if (-not $msvc) { throw 'Building the ARM64 Vulkan loader needs the MSVC ARM64 build tools (Microsoft.VisualStudio.Component.VC.Tools.ARM64).' }
+    # The loader generates its assembly offsets with a Python script when cross-compiling.
+    if (-not (Get-Command python -ErrorAction SilentlyContinue) -and -not (Get-Command py -ErrorAction SilentlyContinue)) {
+        throw 'Building the ARM64 Vulkan loader needs Python 3 on PATH (https://www.python.org/).'
+    }
+    $stage = Join-Path $PSScriptRoot "artifacts\vulkan-arm64-$([guid]::NewGuid().ToString('N'))"
+    try {
+        [IO.Directory]::CreateDirectory($stage) | Out-Null
+        foreach ($archive in @($vulkan, $vulkanHeaders)) {
+            & tar.exe -xzf $archive.Path -C $stage
+            if ($LASTEXITCODE -ne 0) { throw "Unpacking $($archive.Path) failed." }
+        }
+        $loaderSource = Join-Path $stage "Vulkan-Loader-$($vulkan.Version)"
+        $headersSource = Join-Path $stage "Vulkan-Headers-$($vulkanHeaders.Version)"
+        $headers = Join-Path $stage 'headers'
+        Invoke-WithMsvc $msvc {
+            Write-Host "Building the Vulkan loader $($vulkan.Version) for ARM64 (MSVC $msvc)..."
+            & $cmake -S $headersSource -B (Join-Path $stage 'headers-build') -G $generator -A x64 "-DCMAKE_GENERATOR_INSTANCE=$vs" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers configuration failed.' }
+            & $cmake --install (Join-Path $stage 'headers-build') --prefix $headers | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers installation failed.' }
+            # CMAKE_SYSTEM_PROCESSOR marks the build as cross-compiled, so the loader does not try to run its ARM64 helper here.
+            $loaderBuild = Join-Path $stage 'loader-build'
+            & $cmake -S $loaderSource -B $loaderBuild -G $generator -A ARM64 "-DCMAKE_GENERATOR_INSTANCE=$vs" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
+                "-DCMAKE_PREFIX_PATH=$headers" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTS=OFF -DUPDATE_DEPS=OFF | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader configuration failed.' }
+            & $cmake --build $loaderBuild --config Release --target vulkan -- /nologo /v:minimal | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader build failed.' }
+            Copy-Item -LiteralPath (Join-Path $loaderBuild 'loader\Release\vulkan-1.dll') -Destination $native -Force
+        }
+        Copy-Item -LiteralPath (Join-Path $loaderSource 'LICENSE.txt') -Destination (Join-Path $PSScriptRoot 'licenses\Vulkan-Loader-LICENSE.txt') -Force
+    }
+    catch {
+        throw "Building the ARM64 Vulkan loader $($vulkan.Version) failed: $($_.Exception.Message)"
+    }
+    finally {
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
 }
-finally { $zip.Dispose() }
-
 $magick = Join-Path $native 'imagemagick'
 # The setup is unpacked, never run, so the build machine's PATH and registry stay untouched.
 $stage = Join-Path $cache ('imagemagick-' + [guid]::NewGuid().ToString('N'))
@@ -87,7 +148,10 @@ try {
         Copy-Item -LiteralPath (Join-Path $app "modules\coders\IM_MOD_RL_$($name)_.dll") -Destination (Join-Path $magick 'modules\coders')
     }
     # ImageMagick is built with the dynamic Visual C++ runtime; WVista itself links it statically.
-    foreach ($name in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcomp140.dll')) {
+    # vcruntime140_1.dll exists only for x64 (the arm64 setup carries an unused x64 copy).
+    $runtimes = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcomp140.dll')
+    if ($Architecture -ne 'x64') { $runtimes = $runtimes -ne 'vcruntime140_1.dll' }
+    foreach ($name in $runtimes) {
         Copy-Item -LiteralPath (Join-Path $app $name) -Destination $magick
     }
     # No delegates.xml: WVista never lets ImageMagick start external programs.
@@ -106,5 +170,5 @@ finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }
 [IO.File]::WriteAllText($stamp, $stampText)
-$note = if ($mpv.Pinned -and $vulkan.Pinned -and $magickSetup.Pinned -and $inno.Pinned) { 'Verified' } else { 'Prepared (not all pinned, see the warnings above)' }
-Write-Output "$note LGPL libmpv $($mpv.Version), Vulkan runtime $($vulkan.Version) and ImageMagick $($magickSetup.Version) are ready."
+$note = if ($mpv.Pinned -and -not ($vulkanParts | Where-Object { -not $_.Pinned }) -and $magickSetup.Pinned -and $inno.Pinned) { 'Verified' } else { 'Prepared (not all pinned, see the warnings above)' }
+Write-Output "$note LGPL libmpv $($mpv.Version), Vulkan loader $($vulkan.Version) and ImageMagick $($magickSetup.Version) ($Architecture) are ready."

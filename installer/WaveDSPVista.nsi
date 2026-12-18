@@ -8,6 +8,9 @@ SetCompressor /SOLID lzma
 !include nsDialogs.nsh
 !include x64.nsh
 !include WinVer.nsh
+!ifndef ARCH
+!define ARCH "x64"
+!endif
 !ifndef PRODUCT_KEY
 !define PRODUCT_KEY "WaveDSP.Vista"
 !endif
@@ -26,7 +29,7 @@ BrandingText "WVista, WinIPV and WinVMP"
 !define MUI_UNICON "${PAYLOAD}\WVista\wvista.ico"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
-VIAddVersionKey "FileDescription" "WaveDSP Vista installer"
+VIAddVersionKey "FileDescription" "WaveDSP Vista installer (${ARCH})"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Tian Wang"
 ShowInstDetails show
@@ -57,11 +60,19 @@ Function .onInit
     SetErrorLevel 1633
     Quit
   ${EndIf}
-  ${IfNot} ${IsNativeAMD64}
-    MessageBox MB_OK|MB_ICONSTOP "This package requires x64 Windows." /SD IDOK
+!if "${ARCH}" == "ARM64"
+  ${IfNot} ${IsNativeARM64}
+    MessageBox MB_OK|MB_ICONSTOP "This package is for Windows on ARM (ARM64). Use the x64 package on x64 Windows." /SD IDOK
     SetErrorLevel 1633
     Quit
   ${EndIf}
+!else
+  ${IfNot} ${IsNativeAMD64}
+    MessageBox MB_OK|MB_ICONSTOP "This package requires x64 Windows. Use the ARM64 package on Windows on ARM." /SD IDOK
+    SetErrorLevel 1633
+    Quit
+  ${EndIf}
+!endif
   SetRegView 64
   StrCpy $Scope "AllUsers"
   StrCpy $UserDirectory "$LOCALAPPDATA\Programs\wavedsp"

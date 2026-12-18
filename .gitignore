@@ -6,3 +6,5 @@
 .vs/
 *.user
 /out/
+/out-arm64/
+/bin-arm64/
