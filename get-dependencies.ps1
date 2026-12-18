@@ -88,35 +88,67 @@ if ($Architecture -eq 'x64') {
     $msvc = Find-Msvc ARM64
     if (-not $msvc) { throw 'Building the ARM64 Vulkan loader needs the MSVC ARM64 build tools (Microsoft.VisualStudio.Component.VC.Tools.ARM64).' }
     # The loader generates its assembly offsets with a Python script when cross-compiling.
-    if (-not (Get-Command python -ErrorAction SilentlyContinue) -and -not (Get-Command py -ErrorAction SilentlyContinue)) {
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    $py = Get-Command py -ErrorAction SilentlyContinue
+    if (-not $python -and -not $py) {
         throw 'Building the ARM64 Vulkan loader needs Python 3 on PATH (https://www.python.org/).'
+    }
+    $pythonExtractCode = @'
+import sys
+import tarfile
+
+archive, destination = sys.argv[1:3]
+with tarfile.open(archive, "r:gz") as source:
+    try:
+        source.extractall(destination, filter="data")
+    except TypeError:
+        source.extractall(destination)
+'@
+    if ($python) {
+        $extractArchive = {
+            param([string]$ArchivePath, [string]$Destination)
+            & $python.Source -c $pythonExtractCode $ArchivePath $Destination
+        }
+    } else {
+        $extractArchive = {
+            param([string]$ArchivePath, [string]$Destination)
+            & $py.Source -3 -c $pythonExtractCode $ArchivePath $Destination
+        }
     }
     $stage = Join-Path $PSScriptRoot "artifacts\vulkan-arm64-$([guid]::NewGuid().ToString('N'))"
     try {
         [IO.Directory]::CreateDirectory($stage) | Out-Null
         foreach ($archive in @($vulkan, $vulkanHeaders)) {
-            & tar.exe -xzf $archive.Path -C $stage
+            & $extractArchive $archive.Path $stage
             if ($LASTEXITCODE -ne 0) { throw "Unpacking $($archive.Path) failed." }
         }
         $loaderSource = Join-Path $stage "Vulkan-Loader-$($vulkan.Version)"
         $headersSource = Join-Path $stage "Vulkan-Headers-$($vulkanHeaders.Version)"
         $headers = Join-Path $stage 'headers'
         Invoke-WithMsvc $msvc {
-            Write-Host "Building the Vulkan loader $($vulkan.Version) for ARM64 (MSVC $msvc)..."
-            & $cmake -S $headersSource -B (Join-Path $stage 'headers-build') -G $generator -A x64 "-DCMAKE_GENERATOR_INSTANCE=$vs" | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers configuration failed.' }
-            & $cmake --install (Join-Path $stage 'headers-build') --prefix $headers | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers installation failed.' }
-            # CMAKE_SYSTEM_PROCESSOR marks the build as cross-compiled, so the loader does not try to run its ARM64 helper here.
-            $loaderBuild = Join-Path $stage 'loader-build'
-            & $cmake -S $loaderSource -B $loaderBuild -G $generator -A ARM64 "-DCMAKE_GENERATOR_INSTANCE=$vs" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
-                "-DCMAKE_PREFIX_PATH=$headers" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTS=OFF -DUPDATE_DEPS=OFF | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader configuration failed.' }
-            & $cmake --build $loaderBuild --config Release --target vulkan -- /nologo /v:minimal | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader build failed.' }
-            Copy-Item -LiteralPath (Join-Path $loaderBuild 'loader\Release\vulkan-1.dll') -Destination $native -Force
+            Push-Location $stage
+            try {
+                Write-Host "Building the Vulkan loader $($vulkan.Version) for ARM64 (MSVC $msvc)..."
+                & $cmake -S $headersSource -B (Join-Path $stage 'headers-build') -G $generator -A x64 "-DCMAKE_GENERATOR_INSTANCE=$vs" | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers configuration failed.' }
+                & $cmake --install (Join-Path $stage 'headers-build') --prefix $headers | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers installation failed.' }
+                # CMAKE_SYSTEM_PROCESSOR marks the build as cross-compiled, so the loader does not try to run its ARM64 helper here.
+                $loaderBuild = Join-Path $stage 'loader-build'
+                & $cmake -S $loaderSource -B $loaderBuild -G $generator -A ARM64 "-DCMAKE_GENERATOR_INSTANCE=$vs" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
+                    "-DCMAKE_PREFIX_PATH=$headers" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTS=OFF -DUPDATE_DEPS=OFF | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader configuration failed.' }
+                & $cmake --build $loaderBuild --config Release --target vulkan -- /nologo /v:minimal | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader build failed.' }
+                Copy-Item -LiteralPath (Join-Path $loaderBuild 'loader\Release\vulkan-1.dll') -Destination $native -Force
+            } finally {
+                Pop-Location
+            }
         }
-        Copy-Item -LiteralPath (Join-Path $loaderSource 'LICENSE.txt') -Destination (Join-Path $PSScriptRoot 'licenses\Vulkan-Loader-LICENSE.txt') -Force
+        $licenseSource = Join-Path $loaderSource 'LICENSE.txt'
+        $licenseDestination = Join-Path $PSScriptRoot 'licenses\Vulkan-Loader-LICENSE.txt'
+        $licenseText = [IO.File]::ReadAllText($licenseSource).Replace("`r`n", "`n").Replace("`r", "`n").Replace("`n", "`r`n")
+        [IO.File]::WriteAllText($licenseDestination, $licenseText, [Text.UTF8Encoding]::new($false))
     }
     catch {
         throw "Building the ARM64 Vulkan loader $($vulkan.Version) failed: $($_.Exception.Message)"

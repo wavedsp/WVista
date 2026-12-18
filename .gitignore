@@ -8,3 +8,4 @@
 /out/
 /out-arm64/
 /bin-arm64/
+/masm_check.obj
