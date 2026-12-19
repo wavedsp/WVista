@@ -87,6 +87,17 @@ foreach(index RANGE 2)
   list(APPEND WVISTA_EXECUTABLES ${target})
 endforeach()
 
+if(MSVC)
+  add_custom_target(wvista_runtime ALL
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${WVISTA_NATIVE}/libmpv-2.dll" "$<TARGET_FILE_DIR:wvista>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${WVISTA_NATIVE}/vulkan-1.dll" "$<TARGET_FILE_DIR:wvista>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WVISTA_MAGICK}" "$<TARGET_FILE_DIR:wvista>/imagemagick"
+  )
+  foreach(target IN LISTS WVISTA_EXECUTABLES)
+    add_dependencies(${target} wvista_runtime)
+  endforeach()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
   add_executable(wvista_tests tests/Native/tests.cpp src/Win32/associations.cpp)

@@ -101,8 +101,13 @@ archive, destination = sys.argv[1:3]
 with tarfile.open(archive, "r:gz") as source:
     try:
         source.extractall(destination, filter="data")
-    except TypeError:
-        source.extractall(destination)
+    except (AttributeError, TypeError, tarfile.TarError):
+        # Older Python lacks the data filter; 3.14's default is also data,
+        # which can reject valid entries in archives from trusted build sources.
+        try:
+            source.extractall(destination, filter="fully_trusted")
+        except (AttributeError, TypeError):
+            source.extractall(destination)
 '@
     if ($python) {
         $extractArchive = {
@@ -115,6 +120,86 @@ with tarfile.open(archive, "r:gz") as source:
             & $py.Source -3 -c $pythonExtractCode $ArchivePath $Destination
         }
     }
+    $patchVulkanSourceCode = @'
+import pathlib
+import sys
+
+loader_source = pathlib.Path(sys.argv[1])
+cmake_lists = loader_source / "loader" / "CMakeLists.txt"
+text = cmake_lists.read_text(encoding="utf-8")
+old = '            target_compile_options(asm_offset PRIVATE "/Fa$<TARGET_FILE_DIR:asm_offset>/asm_offset.asm" /FA)'
+new = '            target_compile_options(asm_offset PRIVATE "/Faasm_offset.asm" /FAcs)'
+if old not in text:
+    raise RuntimeError("Vulkan loader CMakeLists.txt assembly-listing pattern not found")
+text = text.replace(old, new)
+old = '                    "$<TARGET_FILE_DIR:asm_offset>/asm_offset.asm" "${LOADER_ASM_DIALECT}" "${CMAKE_C_COMPILER_ID}" "${SYSTEM_PROCESSOR}"'
+new = '                    "${CMAKE_CURRENT_BINARY_DIR}/asm_offset.asm" "${LOADER_ASM_DIALECT}" "${CMAKE_C_COMPILER_ID}" "${SYSTEM_PROCESSOR}"'
+if old not in text:
+    raise RuntimeError("Vulkan loader CMakeLists.txt parser-input pattern not found")
+cmake_lists.write_text(text.replace(old, new), encoding="utf-8")
+
+parser = loader_source / "scripts" / "parse_asm_values.py"
+text = parser.read_text(encoding="utf-8")
+old = '''            if 'arm' in arch.lower():
+                match = re.search('\\\\|'+ d + '\\\\| DCD[\\t ]*0x([0-9a-f]+)', asm_intermediate_file)
+            else:
+                match = re.search(d + " DD [ ]*([0-9a-f]+)H", asm_intermediate_file)'''
+new = '''            if arch.lower() in ["aarch64", "arm64"]:
+                symbol_match = re.search(r'\\\\|([^|]+)\\\\|[\\t ]+DCB[\\t ]+"' + re.escape(d) + r'"', asm_intermediate_file)
+                if symbol_match:
+                    symbol = symbol_match.group(1)
+                    reference_match = re.search(r'adrp[\\t ]+\\w+,[\\t ]*\\\\|' + re.escape(symbol) + r'\\\\|', asm_intermediate_file[symbol_match.end():])
+                    if reference_match:
+                        value_start = symbol_match.end() + reference_match.end()
+                        next_reference = re.search(r'adrp[\\t ]+\\w+,', asm_intermediate_file[value_start:])
+                        value_end = value_start + next_reference.start() if next_reference else len(asm_intermediate_file)
+                        value_segment = asm_intermediate_file[value_start:value_end]
+                        match = re.search(r'\\bmov(?:z)?[\\t ]+\\w+,[\\t ]*#(-?(?:0x)?[0-9A-Fa-f]+)', value_segment)
+            elif 'arm' in arch.lower():
+                match = re.search('\\\\|'+ d + '\\\\| DCD[\\t ]*0x([0-9a-f]+)', asm_intermediate_file)
+            else:
+                match = re.search(d + " DD [ ]*([0-9a-f]+)H", asm_intermediate_file)'''
+if old not in text:
+    raise RuntimeError("Vulkan offset parser ARM pattern not found")
+text = text.replace(old, new)
+old = '''                value = str(int(match.group(1), 16))'''
+new = '''                token = match.group(1)
+                if token.lower().startswith("0x"):
+                    value = str(int(token, 16))
+                elif arch.lower() in ["aarch64", "arm64"] and token.isdigit():
+                    value = str(int(token, 10))
+                elif arch.lower() in ["aarch64", "arm64"] and re.fullmatch(r'-?[0-9]+', token):
+                    value = str(int(token, 10))
+                else:
+                    value = str(int(token, 16))'''
+if old not in text:
+    raise RuntimeError("Vulkan offset parser value conversion not found")
+text = text.replace(old, new, 1)
+text = text.replace("        if len(match.groups()) > 0:", "        if match and len(match.groups()) > 0:", 1)
+compiler_start = text.index('        if compiler == "MSVC":')
+posix_start = text.index('        elif compiler in POSIX_COMPILERS:', compiler_start)
+compiler_block = '''        if compiler == "MSVC":
+            if d == "VULKAN_LOADER_ERROR_BIT":
+                continue
+            if arch.lower() in ["aarch64", "arm64"]:
+                symbol_match = re.search(r'[|]([^|]+)[|][\\t ]+DCB[\\t ]+"' + re.escape(d) + r'"', asm_intermediate_file)
+                if symbol_match:
+                    symbol = symbol_match.group(1)
+                    reference_match = re.search(r'adrp[\\t ]+\\w+,[\\t ]*[|]' + re.escape(symbol) + r'[|]', asm_intermediate_file[symbol_match.end():])
+                    if reference_match:
+                        value_start = symbol_match.end() + reference_match.end()
+                        next_reference = re.search(r'adrp[\\t ]+\\w+,', asm_intermediate_file[value_start:])
+                        value_end = value_start + next_reference.start() if next_reference else len(asm_intermediate_file)
+                        value_segment = asm_intermediate_file[value_start:value_end]
+                        match = re.search(r'\\bmov(?:z)?[\\t ]+\\w+,[\\t ]*#(-?(?:0x)?[0-9A-Fa-f]+)', value_segment)
+            elif 'arm' in arch.lower():
+                match = re.search(r'[|]' + d + r'[|] DCD[\\t ]*0x([0-9a-f]+)', asm_intermediate_file)
+            else:
+                match = re.search(d + " DD [ ]*([0-9a-f]+)H", asm_intermediate_file)
+'''
+text = text[:compiler_start] + compiler_block + text[posix_start:]
+parser.write_text(text, encoding="utf-8")
+'@
     $stage = Join-Path $PSScriptRoot "artifacts\vulkan-arm64-$([guid]::NewGuid().ToString('N'))"
     try {
         [IO.Directory]::CreateDirectory($stage) | Out-Null
@@ -125,6 +210,12 @@ with tarfile.open(archive, "r:gz") as source:
         $loaderSource = Join-Path $stage "Vulkan-Loader-$($vulkan.Version)"
         $headersSource = Join-Path $stage "Vulkan-Headers-$($vulkanHeaders.Version)"
         $headers = Join-Path $stage 'headers'
+        if ($python) {
+            & $python.Source -c $patchVulkanSourceCode $loaderSource
+        } else {
+            & $py.Source -3 -c $patchVulkanSourceCode $loaderSource
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'Patching the Vulkan ARM64 source build failed.' }
         Invoke-WithMsvc $msvc {
             Push-Location $stage
             try {
@@ -135,10 +226,10 @@ with tarfile.open(archive, "r:gz") as source:
                 if ($LASTEXITCODE -ne 0) { throw 'Vulkan-Headers installation failed.' }
                 # CMAKE_SYSTEM_PROCESSOR marks the build as cross-compiled, so the loader does not try to run its ARM64 helper here.
                 $loaderBuild = Join-Path $stage 'loader-build'
-                & $cmake -S $loaderSource -B $loaderBuild -G $generator -A ARM64 "-DCMAKE_GENERATOR_INSTANCE=$vs" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
-                    "-DCMAKE_PREFIX_PATH=$headers" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTS=OFF -DUPDATE_DEPS=OFF | Out-Null
+                & $cmake -S $loaderSource -B $loaderBuild -G $generator -A ARM64 -T "host=x64" "-DCMAKE_GENERATOR_INSTANCE=$vs" -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=ARM64 `
+                    "-DCMAKE_PREFIX_PATH=$headers" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTS=OFF -DUPDATE_DEPS=OFF
                 if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader configuration failed.' }
-                & $cmake --build $loaderBuild --config Release --target vulkan -- /nologo /v:minimal | Out-Null
+                & $cmake --build $loaderBuild --config Release --target vulkan
                 if ($LASTEXITCODE -ne 0) { throw 'Vulkan loader build failed.' }
                 Copy-Item -LiteralPath (Join-Path $loaderBuild 'loader\Release\vulkan-1.dll') -Destination $native -Force
             } finally {
