@@ -1,6 +1,6 @@
 # WVista
 
-A folder-focused image viewer and video player for Windows. Version 2.0.0.
+A folder-focused image viewer and video player for Windows.
 The application's own source is MIT-licensed. Native media components have
 separate licenses.
 
@@ -330,8 +330,8 @@ skips unpacking when the archives are unchanged. Set `GITHUB_TOKEN` if the
 GitHub API rate limit is hit.
 
 Installer output:
-`artifacts\installer\wavedsp-vista-setup-2.0.0-x64.exe` from `bin`, or with
-`-Architecture ARM64` `artifacts\installer\wavedsp-vista-setup-2.0.0-arm64.exe` from
+`artifacts\installer\wavedsp-vista-setup-<version>-x64.exe` from `bin`, or with
+`-Architecture ARM64` `artifacts\installer\wavedsp-vista-setup-<version>-arm64.exe` from
 `bin-arm64`. Each refuses to run on the other kind of Windows and checks that every
 packaged binary is of its architecture; both install the same product, so one
 replaces the other.
@@ -364,8 +364,10 @@ icon; the shortcuts explicitly reference the packaged `WVista\wvista.ico`
 .\build-installer.ps1 -Version 2.0.1 -SkipBuild
 ```
 
-`-Version` changes the setup version; application version is in
-`src\Win32\version.h`. Portable NSIS 3.13 is hash-verified/downloaded if no
+The version is set in one place, the three numbers in `src\Win32\version.h`.
+The About dialog, VERSIONINFO, CMake's `project(VERSION)`, the manifests and
+the default setup version all take it from there; `-Version` overrides the
+setup version only. Portable NSIS 3.13 is hash-verified/downloaded if no
 compiler is supplied (the newest portable NSIS if 3.13 has disappeared).
 `-CompilerPath` selects an existing `makensis.exe`.
 

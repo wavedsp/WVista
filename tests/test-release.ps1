@@ -1,6 +1,8 @@
 param([switch]$Installer)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$header = Get-Content -Raw -LiteralPath (Join-Path $root 'src\Win32\version.h')
+$version = (@('MAJOR', 'MINOR', 'PATCH') | ForEach-Object { [regex]::Match($header, "WVISTA_VERSION_$_\s+(\d+)").Groups[1].Value }) -join '.'
 $test = Join-Path $root ('artifacts\release-tests\' + [guid]::NewGuid().ToString('N') + ' ' + [char]0x97F3)
 [IO.Directory]::CreateDirectory($test) | Out-Null
 $processes = [Collections.Generic.List[Diagnostics.Process]]::new()
@@ -219,7 +221,7 @@ try {
         Check (Test-Path -LiteralPath $path) "Publish must contain $($product.Exe)."
         $info = (Get-Item -LiteralPath $path).VersionInfo
         Check ($info.ProductName -eq $product.Name -and $info.OriginalFilename -eq $product.Exe -and $info.InternalName -eq ($product.Exe -replace '\.exe$') -and
-            $info.ProductVersion -like '2.0.0*' -and $info.FileVersion -like '2.0.0*') "$($product.Exe) must carry its own 2.0.0 version information."
+            $info.ProductVersion -like "$version*" -and $info.FileVersion -like "$version*") "$($product.Exe) must carry its own $version version information."
         Check ($info.FileDescription -like ($product.Name + '*')) "$($product.Exe) must describe itself as $($product.Name)."
     }
     $ipvSettings = Join-Path $test 'winipv settings'
@@ -274,7 +276,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $install 'WPlayer\audio-sentinel.txt'), 'Preserve WaveDSP Audio')
         $job = Start-Process $setup -ArgumentList ('/S /CURRENTUSER /D=' + $install) -PassThru -Wait
         Check ($job.ExitCode -eq 0) 'Per-user installer must succeed.'
-        $manifest = Get-Content (Join-Path $root 'artifacts\installer\wavedsp-vista-2.0.0-manifest.json') -Raw | ConvertFrom-Json
+        $manifest = Get-Content (Join-Path $root "artifacts\installer\wavedsp-vista-$version-manifest.json") -Raw | ConvertFrom-Json
         foreach ($file in $manifest) {
             $path = Join-Path $install $file.Path
             Check ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -eq $file.SHA256) "Installed file must exactly match the publish: $($file.Path)"

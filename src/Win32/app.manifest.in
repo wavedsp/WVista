@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="2.0.0.0" processorArchitecture="*" name="@WVISTA_PRODUCT_NAME@.app" type="win32"/>
+  <assemblyIdentity version="@PROJECT_VERSION@.0" processorArchitecture="*" name="@WVISTA_PRODUCT_NAME@.app" type="win32"/>
   <description>@WVISTA_PRODUCT_NAME@ - @WVISTA_PRODUCT_DESCRIPTION@</description>
   <dependency>
     <dependentAssembly>

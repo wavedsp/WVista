@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '2.0.0',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [string]$CompilerPath,
     [string]$ProductKey = 'WaveDSP.Vista',
     [string]$ProductName = 'WaveDSP Vista',
@@ -9,6 +9,11 @@ param(
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Version) {
+    # The version is set only in src\Win32\version.h.
+    $header = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'src\Win32\version.h')
+    $Version = (@('MAJOR', 'MINOR', 'PATCH') | ForEach-Object { [regex]::Match($header, "WVISTA_VERSION_$_\s+(\d+)").Groups[1].Value }) -join '.'
+}
 $ProgressPreference = 'SilentlyContinue'
 # The x64 installer packages bin\, the ARM64 one bin-arm64\.
 $arch = $Architecture.ToLowerInvariant()

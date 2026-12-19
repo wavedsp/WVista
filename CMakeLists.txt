@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
-project(WVista VERSION 2.0.0 LANGUAGES CXX RC)
+# The version is set only in src/Win32/version.h.
+file(STRINGS src/Win32/version.h WVISTA_VERSION_LINES REGEX "^#define WVISTA_VERSION_(MAJOR|MINOR|PATCH) +[0-9]+")
+string(REGEX REPLACE ".*MAJOR +([0-9]+).*MINOR +([0-9]+).*PATCH +([0-9]+).*" "\\1.\\2.\\3" WVISTA_VERSION "${WVISTA_VERSION_LINES}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/Win32/version.h)
+project(WVista VERSION ${WVISTA_VERSION} LANGUAGES CXX RC)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "WVista requires 64-bit Windows (x64 or ARM64).")
