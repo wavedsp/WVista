@@ -1,12 +1,10 @@
 {
   "mpv": {
-    "version": "0.41.0-dev-6a262d11f6",
-    "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-10-18-6a262d11f6/mpv-dev-lgpl-x86_64-20261018-git-6a262d11f6.7z",
-    "sha256": "2e49f64f8a0c58c0a5cbc3c1bc8e4f4b057c2a42ae10b0cc4e84f65c1b442f89",
-    "buildSource": "https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477",
-    "buildLog": "https://github.com/zhongfly/mpv-winbuild/actions/runs/39138561860",
-    "source": "https://github.com/mpv-player/mpv/tree/6a262d11f63733d37e3ee6d5fafcb1be1ef83952",
-    "ffmpegSource": "https://github.com/FFmpeg/FFmpeg/tree/ffb15c94c",
+    "autoPinned": "2026-12-19 by get-dependencies.ps1: 0.41.0-dev-6a262d11f6 was no longer available. Check that the app works and that its other fields still match.",
+    "version": "2026-12-18-af46702b05",
+    "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-18-af46702b05/mpv-dev-lgpl-x86_64-20261218-git-af46702b05.7z",
+    "sha256": "250c39f30a5d6ac61b0a962936dfe34661c867790eb5263b6a0d039b3afdb504",
+    "source": "https://github.com/mpv-player/mpv/tree/af46702b05",
     "license": "LGPL-2.1-or-later mpv; statically linked FFmpeg is LGPL-3.0-or-later"
   },
   "vulkanLoader": {

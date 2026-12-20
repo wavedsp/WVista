@@ -12,16 +12,20 @@ param(
 # A stamp file skips the unpacking when native already holds the same archives.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'native-dependencies.json') -Raw | ConvertFrom-Json
+$lockFile = Join-Path $PSScriptRoot 'native-dependencies.json'
+# A replacement mpv build is described by its upstream mpv commit (the tag's suffix); the
+# provider's build-recipe, workflow-run and FFmpeg pointers can't be derived, so drop them.
+$mpvPinFields = { param($v) [ordered]@{ source = "https://github.com/mpv-player/mpv/tree/$($v -replace '.*-', '')"; buildSource = $null; buildLog = $null; ffmpegSource = $null } }
+$lock = Get-Content -LiteralPath $lockFile -Raw | ConvertFrom-Json
 $native = Join-Path $PSScriptRoot $(if ($Architecture -eq 'x64') { 'native' } else { 'native\arm64' })
 $cache = Join-Path $PSScriptRoot 'artifacts\downloads'
 . (Join-Path $PSScriptRoot 'download-helper.ps1')
 
 if ($Architecture -eq 'x64') {
-    $mpv = Get-Dependency -Name 'mpv' -Entry $lock.mpv -Cache $cache -FileName { param($v) "libmpv-$v-lgpl.7z" } -Latest {
+    $mpv = Get-Dependency -Name 'mpv' -Entry $lock.mpv -LockFile $lockFile -PinFields $mpvPinFields -Cache $cache -FileName { param($v) "libmpv-$v-lgpl.7z" } -Latest {
         Get-GitHubReleaseAsset 'zhongfly/mpv-winbuild' '^mpv-dev-lgpl-x86_64-\d{8}-git-[0-9a-f]+\.7z$'
     }
-    $vulkan = Get-Dependency -Name 'vulkanLoader' -Entry $lock.vulkanLoader -Cache $cache -FileName { param($v) "VulkanRT-X64-$v-Components.zip" } -Latest {
+    $vulkan = Get-Dependency -Name 'vulkanLoader' -Entry $lock.vulkanLoader -LockFile $lockFile -Cache $cache -FileName { param($v) "VulkanRT-X64-$v-Components.zip" } -Latest {
         # The newest SDK version sometimes ships without a runtime zip, so a few are offered.
         $versions = Invoke-RestMethod 'https://vulkan.lunarg.com/sdk/versions/windows.json' -UseBasicParsing -TimeoutSec 60
         $versions | Select-Object -First 4 | ForEach-Object {
@@ -29,22 +33,22 @@ if ($Architecture -eq 'x64') {
         }
     }
     $vulkanParts = @($vulkan)
-    $magickSetup = Get-Dependency -Name 'imageMagick' -Entry $lock.imageMagick -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-x64-dll.exe" } -Latest {
+    $magickSetup = Get-Dependency -Name 'imageMagick' -Entry $lock.imageMagick -LockFile $lockFile -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-x64-dll.exe" } -Latest {
         Get-GitHubReleaseAsset 'ImageMagick/ImageMagick' '^ImageMagick-[\d.]+-\d+-Q16-HDRI-x64-dll\.exe$'
     }
 } else {
-    $mpv = Get-Dependency -Name 'mpvArm64' -Entry $lock.mpvArm64 -Cache $cache -FileName { param($v) "libmpv-$v-lgpl-aarch64.7z" } -Latest {
+    $mpv = Get-Dependency -Name 'mpvArm64' -Entry $lock.mpvArm64 -LockFile $lockFile -PinFields $mpvPinFields -Cache $cache -FileName { param($v) "libmpv-$v-lgpl-aarch64.7z" } -Latest {
         Get-GitHubReleaseAsset 'zhongfly/mpv-winbuild' '^mpv-dev-lgpl-aarch64-\d{8}-git-[0-9a-f]+\.7z$'
     }
     # The loader and the headers it is compiled against must be the same version, so neither falls back to a newer one.
-    $vulkan = Get-Dependency -Name 'vulkanLoaderSource' -Entry $lock.vulkanLoaderSource -Cache $cache -FileName { param($v) "Vulkan-Loader-$v.tar.gz" }
-    $vulkanHeaders = Get-Dependency -Name 'vulkanHeadersSource' -Entry $lock.vulkanHeadersSource -Cache $cache -FileName { param($v) "Vulkan-Headers-$v.tar.gz" }
+    $vulkan = Get-Dependency -Name 'vulkanLoaderSource' -Entry $lock.vulkanLoaderSource -LockFile $lockFile -Cache $cache -FileName { param($v) "Vulkan-Loader-$v.tar.gz" }
+    $vulkanHeaders = Get-Dependency -Name 'vulkanHeadersSource' -Entry $lock.vulkanHeadersSource -LockFile $lockFile -Cache $cache -FileName { param($v) "Vulkan-Headers-$v.tar.gz" }
     $vulkanParts = @($vulkan, $vulkanHeaders)
-    $magickSetup = Get-Dependency -Name 'imageMagickArm64' -Entry $lock.imageMagickArm64 -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-arm64-dll.exe" } -Latest {
+    $magickSetup = Get-Dependency -Name 'imageMagickArm64' -Entry $lock.imageMagickArm64 -LockFile $lockFile -Cache $cache -TimeoutSec 300 -FileName { param($v) "ImageMagick-$v-Q16-HDRI-arm64-dll.exe" } -Latest {
         Get-GitHubReleaseAsset 'ImageMagick/ImageMagick' '^ImageMagick-[\d.]+-\d+-Q16-HDRI-arm64-dll\.exe$'
     }
 }
-$inno = Get-Dependency -Name 'innoextract' -Entry $lock.innoextract -Cache $cache -FileName { param($v) "innoextract-$v-windows.zip" } -Latest {
+$inno = Get-Dependency -Name 'innoextract' -Entry $lock.innoextract -LockFile $lockFile -Cache $cache -FileName { param($v) "innoextract-$v-windows.zip" } -Latest {
     Get-GitHubReleaseAsset 'dscharrer/innoextract' '^innoextract-[\d.]+-windows\.zip$'
 }
 

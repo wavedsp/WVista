@@ -4,49 +4,49 @@ WVista native media components
 WVista's application code is Copyright (c) 2026 Tian Wang, MIT.
 Its independently licensed dependencies are not relicensed as MIT.
 
+The exact version, download URL, SHA-256 and source reference of every
+component below are in native-dependencies.json, shipped next to this file.
+
 1. libmpv
-   mpv v0.41.0-1224-g6a262d11f, built with -Dgpl=false.
+   mpv, built with -Dgpl=false.
    The upstream mpv source is LGPL-2.1-or-later in this configuration.
    See mpv-Copyright.txt and LGPL-2.1.txt.
    It is dynamically loaded from the replaceable libmpv-2.dll file.
    Users may replace this DLL with a compatible LGPL build and debug their
    modifications; WVista imposes no restriction on that activity.
 
-   Binary provider: zhongfly/mpv-winbuild, 2026-10-18-6a262d11f6.
-   Complete source, build recipe and workflow URLs, and archive SHA-256,
-   are recorded in native-dependencies.json.
-   The ARM64 build (bin-arm64) ships the same provider's aarch64 LGPL build
-   2026-12-17-af46702b05 (mpvArm64 in native-dependencies.json).
+   Binary provider: zhongfly/mpv-winbuild (https://github.com/zhongfly/mpv-winbuild),
+   its x86_64 LGPL build (mpv in native-dependencies.json). The ARM64 build
+   (bin-arm64) ships the same provider's aarch64 LGPL build (mpvArm64).
 
 2. FFmpeg in libmpv
-   FFmpeg N-127652-gffb15c94c is statically linked into the selected LGPL DLL.
+   FFmpeg is statically linked into the selected LGPL DLL; the provider's
+   release notes name its exact revision.
    FFmpeg's LGPL build with version-3 components uses LGPL-3.0-or-later.
    See FFmpeg-LICENSE.txt, LGPL-2.1.txt, LGPL-3.0.txt and GPL-3.0.txt.
    Including the GPL text required by LGPL v3 does not make WVista GPL.
    The FFmpeg executable used for tests is external and is not distributed.
 
 3. ImageMagick / image codecs
-   ImageMagick 7.1.2-35 Q16-HDRI x64 (official Windows DLL build), shipped in
+   ImageMagick Q16-HDRI x64 (official Windows DLL build), shipped in
    the imagemagick folder and loaded only when a file needs it (HEIC/HEIF,
    AVIF, JPEG XL, OpenEXR, Radiance HDR and the other non-WIC cases).
    See ImageMagick-LICENSE.txt for the ImageMagick License and
    ImageMagick-NOTICE.txt for the upstream notices of the bundled delegate
    libraries (libheif, libde265, aom, libjxl, OpenEXR, libjpeg-turbo,
    libpng, libtiff, libwebp, lcms, zlib and others).
-   Source: https://github.com/ImageMagick/ImageMagick (exact commit and
-   archive SHA-256 in native-dependencies.json)
+   Source: https://github.com/ImageMagick/ImageMagick
    Build recipe: https://github.com/ImageMagick/ImageMagick-Windows
    The imagemagick folder also carries Microsoft's redistributable VC++
    runtime DLLs that the ImageMagick build requires.
    The ARM64 build ships the matching official Q16-HDRI arm64 DLL build.
    WVista 1.x used Magick.NET; it is not part of WVista 2.x.
-4. Vulkan loader 1.4.363.0
+4. Vulkan loader
    App-local vulkan-1.dll from LunarG's official x64 runtime-components archive.
    This is a load-time dependency of libmpv, not the chosen rendering API.
    See VulkanRT-License.txt, containing the upstream notices/terms.
-   Source/archive references and SHA-256 are in native-dependencies.json.
    The ARM64 vulkan-1.dll is built unmodified from the Khronos Vulkan-Loader
-   v1.4.363 source (Apache-2.0, see Vulkan-Loader-LICENSE.txt), because
+   source (Apache-2.0, see Vulkan-Loader-LICENSE.txt), because
    LunarG publishes no ARM64 runtime archive.
 
 5. Microsoft Windows components

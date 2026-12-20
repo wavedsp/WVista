@@ -88,7 +88,10 @@ foreach(index RANGE 2)
 endforeach()
 
 if(MSVC)
+  # The executables depend on this target, so on a clean build their folder does not exist yet;
+  # without it the first copy would create a file named after the folder.
   add_custom_target(wvista_runtime ALL
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:wvista>"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${WVISTA_NATIVE}/libmpv-2.dll" "$<TARGET_FILE_DIR:wvista>"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${WVISTA_NATIVE}/vulkan-1.dll" "$<TARGET_FILE_DIR:wvista>"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WVISTA_MAGICK}" "$<TARGET_FILE_DIR:wvista>/imagemagick"
