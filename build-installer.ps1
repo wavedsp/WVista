@@ -30,7 +30,8 @@ foreach ($name in @('wvista.dll','wvista.runtimeconfig.json','coreclr.dll','Magi
 }
 # Every executable and DLL must match the installer's architecture (PE machine 0x8664 for x64, 0xAA64 for ARM64).
 $machine = if ($Architecture -eq 'x64') { 0x8664 } else { 0xAA64 }
-foreach ($binary in Get-ChildItem -LiteralPath $published -Recurse -File -Include *.exe, *.dll) {
+# Windows PowerShell 5.1 ignores -Include together with -LiteralPath, so the extension is checked here.
+foreach ($binary in Get-ChildItem -LiteralPath $published -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
     $bytes = [IO.File]::ReadAllBytes($binary.FullName)
     if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4) -ne $machine) {
         throw "$($binary.FullName) is not an $Architecture binary. Run build.ps1 -Publish."

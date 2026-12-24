@@ -258,6 +258,10 @@ The 2.x application is the native C++20 source in `src\Win32` with native unit
 tests in `tests\Native`. The WPF/.NET 1.x source remains under `src\WVista` and
 `tests\WVista.Tests` for reference only; `build.ps1` no longer builds it.
 
+Run the build scripts in PowerShell 7 (`pwsh`). The `powershell` command always
+starts Windows PowerShell 5.1, even from a PowerShell 7 terminal; only the icon
+generator above uses it.
+
 Use Visual Studio 2022 or newer (or Build Tools) with the **Desktop development with
 C++** workload, including its CMake component, and 7-Zip (`7z.exe` on PATH).
 `build.ps1` locates MSVC and CMake through `vswhere`, uses the CMake generator for

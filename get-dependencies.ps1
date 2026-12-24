@@ -113,15 +113,13 @@ with tarfile.open(archive, "r:gz") as source:
         except (AttributeError, TypeError):
             source.extractall(destination)
 '@
-    if ($python) {
-        $extractArchive = {
-            param([string]$ArchivePath, [string]$Destination)
-            & $python.Source -c $pythonExtractCode $ArchivePath $Destination
-        }
-    } else {
-        $extractArchive = {
-            param([string]$ArchivePath, [string]$Destination)
-            & $py.Source -3 -c $pythonExtractCode $ArchivePath $Destination
+    # Run from a file, not python -c: Windows PowerShell 5.1 strips the double quotes from native arguments.
+    function Invoke-PythonCode([string]$ScriptPath, [string]$Code, [string[]]$Arguments) {
+        [IO.File]::WriteAllText($ScriptPath, $Code, [Text.UTF8Encoding]::new($false))
+        if ($python) {
+            & $python.Source $ScriptPath @Arguments
+        } else {
+            & $py.Source -3 $ScriptPath @Arguments
         }
     }
     $patchVulkanSourceCode = @'
@@ -208,17 +206,13 @@ parser.write_text(text, encoding="utf-8")
     try {
         [IO.Directory]::CreateDirectory($stage) | Out-Null
         foreach ($archive in @($vulkan, $vulkanHeaders)) {
-            & $extractArchive $archive.Path $stage
+            Invoke-PythonCode (Join-Path $stage 'extract_archive.py') $pythonExtractCode @($archive.Path, $stage)
             if ($LASTEXITCODE -ne 0) { throw "Unpacking $($archive.Path) failed." }
         }
         $loaderSource = Join-Path $stage "Vulkan-Loader-$($vulkan.Version)"
         $headersSource = Join-Path $stage "Vulkan-Headers-$($vulkanHeaders.Version)"
         $headers = Join-Path $stage 'headers'
-        if ($python) {
-            & $python.Source -c $patchVulkanSourceCode $loaderSource
-        } else {
-            & $py.Source -3 -c $patchVulkanSourceCode $loaderSource
-        }
+        Invoke-PythonCode (Join-Path $stage 'patch_vulkan_source.py') $patchVulkanSourceCode @($loaderSource)
         if ($LASTEXITCODE -ne 0) { throw 'Patching the Vulkan ARM64 source build failed.' }
         Invoke-WithMsvc $msvc {
             Push-Location $stage
