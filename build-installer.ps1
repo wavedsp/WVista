@@ -67,6 +67,8 @@ $stage = Join-Path $output ('staging-' + [guid]::NewGuid().ToString('N'))
 function NsisString([string]$Value) { return $Value.Replace('$', '$$') }
 try {
     Copy-Item -LiteralPath $published -Destination (Join-Path $stage 'WVista') -Recurse
+    # Total Commander installs its plugin from the zip itself.
+    Remove-Item -LiteralPath (Join-Path $stage 'WVista\WVista_wlx.zip') -ErrorAction SilentlyContinue
     $files = @(Get-ChildItem (Join-Path $stage 'WVista') -File -Recurse | Sort-Object FullName)
     $install = [Collections.Generic.List[string]]::new()
     $remove = [Collections.Generic.List[string]]::new()

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <optional>
 
 #pragma warning(push)
 #pragma warning(disable : 4100 4244 4267 4018 4201 4127 4245 4505)
@@ -37,6 +38,7 @@ std::once_flag loadOnce;
 std::atomic<bool> loaded{ false };
 std::wstring loadError;
 std::wstring installDirectory;
+bool embeddedInstall = false;
 std::vector<uint8_t> srgbProfile;
 
 void SetCrtEnvironment(HMODULE crt, const wchar_t* name, const std::wstring& value)
@@ -46,15 +48,63 @@ void SetCrtEnvironment(HMODULE crt, const wchar_t* name, const std::wstring& val
   if (put) put(name, value.c_str());
 }
 
+std::optional<std::wstring> EnvironmentValue(const wchar_t* name)
+{
+  const DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
+  if (size == 0) return std::nullopt;
+  std::wstring value(size, L'\0');
+  value.resize(GetEnvironmentVariableW(name, value.data(), size));
+  return value;
+}
+
+// Maps every CORE_RL_* DLL, so the coder modules find them already loaded
+// instead of through SetDllDirectory.
+void PreloadDelegates(const std::wstring& directory)
+{
+  WIN32_FIND_DATAW found{};
+  const HANDLE search = FindFirstFileW(CombinePath(directory, L"CORE_RL_*.dll").c_str(), &found);
+  if (search == INVALID_HANDLE_VALUE) return;
+  do {
+    LoadLibraryExW(CombinePath(directory, found.cFileName).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+  } while (FindNextFileW(search, &found));
+  FindClose(search);
+}
+
+// Reads what ImageMagick otherwise looks up through MAGICK_* on first use:
+// every coder module, the messages and the colour names. GetMagickInfo("*")
+// loads no module here, so each is asked for by name.
+void PreloadModules(const std::wstring& coders)
+{
+  constexpr std::wstring_view Prefix = L"IM_MOD_RL_", Suffix = L"_.dll";
+  ExceptionInfo* exception = AcquireExceptionInfo();
+  WIN32_FIND_DATAW found{};
+  const HANDLE search = FindFirstFileW(CombinePath(coders, L"IM_MOD_RL_*_.dll").c_str(), &found);
+  if (search != INVALID_HANDLE_VALUE) {
+    do {
+      const std::wstring file = found.cFileName;
+      const std::wstring coder = file.substr(Prefix.size(), file.size() - Prefix.size() - Suffix.size());
+      GetMagickInfo(Narrow(ToUpperInvariant(coder)).c_str(), exception);
+    } while (FindNextFileW(search, &found));
+    FindClose(search);
+  }
+  GetLocaleInfo_("*", exception);
+  GetColorInfo("*", exception);
+  DestroyExceptionInfo(exception);
+}
+
 /*****************************************************************************
  * LoadMagick
  *
  * ImageMagick finds its coder modules and XML configuration through
  * MAGICK_* environment variables (there is no registry entry for a private
- * copy). It reads them with the shared UCRT's getenv, whose copy of the
- * environment may already exist, so the variables go into both the Win32
- * block and the UCRT. SetDllDirectory lets the coder modules in
+ * copy). MagickCore reads them from the Win32 block; a delegate may use the
+ * shared UCRT's getenv, whose copy of the environment may already exist, so
+ * the variables go into both. SetDllDirectory lets the coder modules in
  * modules\coders find the CORE_RL_* delegate DLLs one level up.
+ *
+ * An embedded load must leave no trace in the host, whose child processes
+ * inherit the environment: the delegates and the modules are loaded up front
+ * and the variables, which later lookups would need, are restored.
  *
  *****************************************************************************/
 void LoadMagick()
@@ -64,18 +114,30 @@ void LoadMagick()
   const std::wstring coders = CombinePath(directory, L"modules\\coders");
   const std::pair<const wchar_t*, std::wstring> variables[] = {
     { L"MAGICK_HOME", directory }, { L"MAGICK_CODER_MODULE_PATH", coders }, { L"MAGICK_CONFIGURE_PATH", directory } };
-  for (const auto& [name, value] : variables) SetEnvironmentVariableW(name, value.c_str());
-  SetDllDirectoryW(directory.c_str());
-  HMODULE module = LoadLibraryExW(core.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-  if (!module) {
-    loadError = L"The bundled ImageMagick decoder could not be loaded: " + SystemMessage(GetLastError());
-    return;
+  std::vector<std::optional<std::wstring>> before;
+  for (const auto& [name, value] : variables) {
+    before.push_back(EnvironmentValue(name));
+    SetEnvironmentVariableW(name, value.c_str());
   }
-  HMODULE crt = GetModuleHandleW(L"ucrtbase.dll");
+  if (embeddedInstall) PreloadDelegates(directory);
+  else SetDllDirectoryW(directory.c_str());
+  HMODULE module = LoadLibraryExW(core.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+  const DWORD error = GetLastError();
+  HMODULE crt = module && !embeddedInstall ? GetModuleHandleW(L"ucrtbase.dll") : nullptr;
   if (crt) {
     for (const auto& [name, value] : variables) SetCrtEnvironment(crt, name, value);
   }
-  MagickCoreGenesis(Narrow(core).c_str(), MagickFalse);
+  if (module) {
+    MagickCoreGenesis(Narrow(core).c_str(), MagickFalse);
+    if (embeddedInstall) PreloadModules(coders);
+  }
+  if (embeddedInstall) {
+    for (size_t i = 0; i < before.size(); i++) SetEnvironmentVariableW(variables[i].first, before[i] ? before[i]->c_str() : nullptr);
+  }
+  if (!module) {
+    loadError = L"The bundled ImageMagick decoder could not be loaded: " + SystemMessage(error);
+    return;
+  }
   SetMagickResourceLimit(MemoryResource, 512ull * 1024 * 1024);
   SetMagickResourceLimit(DiskResource, 0);
   SetMagickResourceLimit(WidthResource, 32768);
@@ -199,9 +261,10 @@ bool Magick::IsLoaded()
   return loaded.load();
 }
 
-void Magick::SetDirectory(const std::wstring& directory)
+void Magick::SetDirectory(const std::wstring& directory, bool embedded)
 {
   installDirectory = directory;
+  embeddedInstall = embedded;
 }
 
 bool Magick::HasCoder(const std::wstring& coder)

@@ -167,6 +167,36 @@ guide to folders and tabs, picture sizing, video playback, playing order and
 all shortcut keys; each application shows only the parts that apply to it.
 Both follow the selected light/dark appearance and accent.
 
+## Total Commander plugin
+
+`bin\WVista_wlx.zip` is WVista's image view as a Lister plugin (`WVista.wlx64`)
+for 64-bit Total Commander: F3 and Quick View (Ctrl+Q) show JPEG, PNG, BMP, WebP,
+HEIC/HEIF, AVIF, TIFF, JPEG XL, HDR, EXR and PSD with WVista's decoders and
+sizing. To install it, press Enter on the zip in Total Commander and confirm. It
+carries its own copy of ImageMagick and does not need WVista to be installed.
+
+A slim bar below the image has Previous, Next, **Auto**, **1:1**, **Fit**, zoom and
+a menu button; right-clicking the image opens the same menu, which can also hide
+the bar. A narrow Quick View panel shows fewer buttons, and the menu always has all
+of its commands. The sizing choice and the bar are remembered.
+
+| Key | Action |
+| --- | --- |
+| N / P, Page Down / Page Up, Right / Left | Next / previous image |
+| Ctrl+0, Ctrl+1, Ctrl+2 | Auto, 1:1, Fit |
+| Ctrl+Plus / Ctrl+Minus, Ctrl+wheel | Zoom |
+| Arrows, or drag | Pan an image larger than the view |
+| Double-click | Switch between Auto and 1:1 |
+| Ctrl+B | Show or hide the bar |
+
+F3 on one file steps through the images of its folder in name order. With several
+files selected, Previous and Next follow Lister's own list. After stepping through a
+folder, Lister's own File menu (Save as, Reload) still means the file F3 opened.
+Quick View follows the file list and has no Previous or Next.
+
+GIF is left to Lister, which plays the animation. Videos are not supported.
+Animated WebP and multi-page TIFF show their first frame or page.
+
 ## Media and color
 
 Video uses bundled LGPL libmpv, its FFmpeg decoders, and the D3D11 `gpu-next`
@@ -284,7 +314,8 @@ Set-Location C:\projects\wavedsp\wvista
 `-Publish` creates the `bin` application directory: `wvista.exe`, `winipv.exe`,
 `winvmp.exe` (one CMake build of the same sources with a product define),
 `libmpv-2.dll`, `vulkan-1.dll`, the `imagemagick` folder (ImageMagick DLLs,
-coder modules and configuration), `LICENSE` and `licenses`.
+coder modules and configuration), `LICENSE` and `licenses`. For x64 it also
+holds `WVista_wlx.zip`, the Total Commander plugin.
 `-Test` runs the native unit tests through `ctest` (settings, folder rules,
 natural sort, file associations, image decoding through WIC and ImageMagick,
 metadata, tone mapping, and headless libmpv playback and subtitles).

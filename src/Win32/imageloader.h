@@ -90,7 +90,9 @@ bool IsLoaded();
 // Loads the DLL set now; the tests use it before writing fixtures through MagickCore. Throws AppError.
 void Load();
 // Where the DLL set lives; defaults to <exe folder>\imagemagick. Call before the first decode.
-void SetDirectory(const std::wstring& directory);
+// embedded is for a plugin: the environment variables and the DLL search path of the
+// program it is loaded in stay as they were.
+void SetDirectory(const std::wstring& directory, bool embedded = false);
 // Whether the bundled set has modules\coders\IM_MOD_RL_<coder>_.dll; never loads ImageMagick.
 bool HasCoder(const std::wstring& coder);
 }

@@ -6,7 +6,8 @@ param(
 # Builds WVista, WinIPV and WinVMP with CMake and MSVC: x64 into out\ and, when the MSVC
 # ARM64 build tools are installed, ARM64 (Windows on ARM PCs) into out-arm64\. -Test
 # runs the native tests (x64 only; ARM64 tests cannot run on an x64 PC); -Publish
-# stages the x64 apps in bin\ and the ARM64 apps in bin-arm64\.
+# stages the x64 apps in bin\ and the ARM64 apps in bin-arm64\. The Total Commander
+# Lister plugin (WVista_wlx.zip) is x64 only and is staged in bin\.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'vs-helper.ps1')
 
@@ -90,7 +91,10 @@ if (-not $NoArm64) {
 if ($Publish) {
     $destination = Join-Path $PSScriptRoot 'bin'
     Publish-WVista $build $native $destination
+    # The zip is complete by itself: Total Commander installs the plugin from it.
+    Copy-Item -LiteralPath (Join-Path $build 'Release\WVista_wlx.zip') -Destination $destination
     Write-Output "WVista, WinIPV, WinVMP: $(Join-Path $destination 'wvista.exe'), winipv.exe, winvmp.exe"
+    Write-Output "Total Commander Lister plugin: $(Join-Path $destination 'WVista_wlx.zip')"
     if ($arm64) {
         $arm64Destination = Join-Path $PSScriptRoot 'bin-arm64'
         Publish-WVista $arm64Build $arm64Native $arm64Destination

@@ -87,6 +87,47 @@ foreach(index RANGE 2)
   list(APPEND WVISTA_EXECUTABLES ${target})
 endforeach()
 
+# WVista.wlx64, the image viewer as a Total Commander Lister plugin.
+# Total Commander is x64 only, so an ARM64 build leaves it out.
+if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM")
+  set(WVISTA_LISTER_DEFAULT OFF)
+else()
+  set(WVISTA_LISTER_DEFAULT ON)
+endif()
+option(WVISTA_LISTER "Build the Total Commander Lister plugin (WVista.wlx64)" ${WVISTA_LISTER_DEFAULT})
+if(WVISTA_LISTER)
+  add_library(wvista_lister SHARED src/Win32/lister.cpp src/Win32/lister.rc src/Win32/lister.def)
+  target_link_libraries(wvista_lister PRIVATE wvista_ui)
+  target_link_options(wvista_lister PRIVATE /DELAYLOAD:CORE_RL_MagickCore_.dll)
+  set_target_properties(wvista_lister PROPERTIES OUTPUT_NAME WVista SUFFIX ".wlx64" PDB_NAME WVista.wlx64
+    ARCHIVE_OUTPUT_NAME wvista_lister)
+
+  # WVista_wlx.zip: Total Commander offers to install a plugin from an archive with
+  # pluginst.inf at its root. `file=` names the 32-bit file; 64-bit Total Commander
+  # appends "64" itself.
+  set(WVISTA_PACKAGE "${CMAKE_CURRENT_BINARY_DIR}/lister-package")
+  # The build changes into WORKING_DIRECTORY before any command runs.
+  file(MAKE_DIRECTORY "${WVISTA_PACKAGE}")
+  file(GLOB magick_files CONFIGURE_DEPENDS "${WVISTA_MAGICK}/*.dll" "${WVISTA_MAGICK}/*.xml" "${WVISTA_MAGICK}/*.icc")
+  file(GLOB licence_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/licenses/*")
+  # Not in the plugin: libmpv with FFmpeg and Vulkan, and 1.x's Magick.NET.
+  list(FILTER licence_files EXCLUDE REGEX "/(Magick\\.NET|FFmpeg|mpv|Vulkan)[^/]*$")
+  add_custom_command(TARGET wvista_lister POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf imagemagick licenses
+    COMMAND "${CMAKE_COMMAND}" -E make_directory imagemagick licenses
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:wvista_lister>" "${CMAKE_CURRENT_SOURCE_DIR}/src/Win32/pluginst.inf" .
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" LICENSE.txt
+    COMMAND "${CMAKE_COMMAND}" -E copy ${magick_files} imagemagick
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${WVISTA_MAGICK}/modules" imagemagick/modules
+    COMMAND "${CMAKE_COMMAND}" -E copy ${licence_files} "${CMAKE_CURRENT_SOURCE_DIR}/native-dependencies.json" licenses
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "$<TARGET_FILE_DIR:wvista_lister>/WVista_wlx.zip"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "$<TARGET_FILE_DIR:wvista_lister>/WVista_wlx.zip" --format=zip
+      WVista.wlx64 pluginst.inf LICENSE.txt imagemagick licenses
+    WORKING_DIRECTORY "${WVISTA_PACKAGE}"
+    VERBATIM
+  )
+endif()
+
 if(MSVC)
   # The executables depend on this target, so on a clean build their folder does not exist yet;
   # without it the first copy would create a file named after the folder.
@@ -117,6 +158,9 @@ endif()
 
 if(MSVC)
   set(WVISTA_TARGETS wvista_core wvista_ui ${WVISTA_EXECUTABLES})
+  if(WVISTA_LISTER)
+    list(APPEND WVISTA_TARGETS wvista_lister)
+  endif()
   if(BUILD_TESTING)
     list(APPEND WVISTA_TARGETS wvista_tests)
   endif()

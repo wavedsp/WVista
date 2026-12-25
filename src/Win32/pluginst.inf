@@ -1,0 +1,5 @@
+[plugininstall]
+description=WVista - image viewer with Auto, 1:1 and Fit sizing (JPEG, PNG, HEIC, AVIF, WebP, JPEG XL, TIFF, PSD, HDR)
+type=wlx
+file=WVista.wlx
+defaultdir=WVista
